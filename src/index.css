@@ -1,0 +1,229 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap');
+
+@import "tailwindcss";
+
+/* ================================
+   BIOQUERY GLOBAL STYLES
+================================ */
+
+:root {
+  font-family: 'DM Sans', sans-serif;
+  color: #17301c;
+  background: #f5f7f0;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 100px;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: #f5f7f0;
+}
+
+body,
+button,
+input,
+textarea,
+select {
+  font-family: 'DM Sans', sans-serif;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+img,
+svg {
+  max-width: 100%;
+}
+
+::selection {
+  background: #c8ddc2;
+  color: #17301c;
+}
+
+/* ================================
+   EDITORIAL TYPOGRAPHY
+================================ */
+
+.font-serif {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.paper-label {
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #638a67;
+}
+
+.paper-number {
+  font-family: 'DM Sans', sans-serif;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: #789078;
+}
+
+.editorial-rule {
+  width: 100%;
+  height: 1px;
+  background: #d1ddcc;
+}
+
+/* ================================
+   PAPER TEXTURE
+================================ */
+
+.paper-texture {
+  background-image:
+    radial-gradient(
+      rgba(23, 48, 28, 0.035) 0.6px,
+      transparent 0.6px
+    );
+  background-size: 7px 7px;
+}
+
+/* ================================
+   DNA
+================================ */
+
+.dna-wrapper {
+  position: absolute;
+  right: -30px;
+  top: 50%;
+
+  width: 520px;
+  height: 680px;
+
+  transform: translateY(-50%) rotate(9deg);
+  transform-origin: center;
+
+  pointer-events: none;
+  opacity: 0.8;
+}
+
+.dna-strand {
+  fill: none;
+  stroke: #8eae8b;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.dna-strand-secondary {
+  fill: none;
+  stroke: #b7cdb3;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.dna-rung {
+  stroke: #9db99a;
+  stroke-width: 4;
+  stroke-linecap: round;
+  opacity: 0.8;
+}
+
+.dna-node {
+  fill: #82a77d;
+}
+
+.dna-node-light {
+  fill: #b7cfb2;
+}
+
+.dna-animation {
+  animation: dnaFloat 7s ease-in-out infinite;
+}
+
+@keyframes dnaFloat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+
+  50% {
+    transform: translateY(-10px) rotate(1deg);
+  }
+}
+
+/* ================================
+   RESPONSIVE DNA
+================================ */
+
+@media (max-width: 900px) {
+  .dna-wrapper {
+    right: -170px;
+    opacity: 0.42;
+    transform:
+      translateY(-50%)
+      rotate(7deg)
+      scale(0.82);
+  }
+}
+
+@media (max-width: 640px) {
+  .dna-wrapper {
+    right: -240px;
+    top: 45%;
+    opacity: 0.22;
+    transform:
+      translateY(-50%)
+      rotate(5deg)
+      scale(0.68);
+  }
+}
+
+/* ================================
+   ACCESSIBILITY
+================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .dna-animation {
+    animation: none;
+  }
+}
+.paper-label {
+  font-size: 10px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #6f826f;
+}
+
+.paper-number {
+  font-size: 9px;
+  line-height: 1.4;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8a9889;
+}
+.hero-primary-button,
+.hero-primary-button span {
+  color: #ffffff !important;
+}
