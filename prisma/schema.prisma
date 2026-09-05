@@ -1,8 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -10,4 +5,64 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+model Profile {
+  id          String   @id
+  fullName    String?  @map("full_name")
+  institution String?
+  role        String?
+  avatarUrl   String?  @map("avatar_url")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("profiles")
+}
+
+model ResearchProject {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  name        String
+  description String?
+  status      String
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  savedPapers SavedPaper[]
+
+  @@index([userId])
+  @@map("research_projects")
+}
+
+model SavedPaper {
+  id              String   @id @default(uuid())
+  userId          String   @map("user_id")
+  projectId       String?  @map("project_id")
+  title           String
+  authors         String?
+  abstract        String?
+  journal         String?
+  publicationYear Int?     @map("publication_year")
+  doi             String?
+  pmid            String?
+  url             String?
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  project ResearchProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([projectId])
+  @@map("saved_papers")
+}
+
+model SearchHistory {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  query      String
+  searchType String   @map("search_type")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("search_history")
 }

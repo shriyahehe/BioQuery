@@ -1,0 +1,1362 @@
+import { useEffect, useState } from 'react'
+import {
+  ExternalLink,
+  FileText,
+  Loader2,
+  Search,
+  Bookmark,
+  Check,
+  X,
+  Sparkles,
+} from 'lucide-react'
+
+import { searchPubMed, getPubMedPaper } from '../lib/pubmed'
+import type {
+  PubMedPaper,
+  PubMedPaperDetails,
+} from '../lib/pubmed'
+
+import { supabase } from '../lib/supabase'
+
+type Project = {
+  id: string
+  name: string
+}
+
+type AnalysisSection = {
+  title: string
+  content: string
+}
+
+type ResearchPlan = {
+  research_question: string
+  hypothesis: string
+  objectives: string[]
+  data_requirements: string[]
+  methodology: string[]
+  bioinformatics_approach: string[]
+  expected_outcomes: string[]
+  limitations: string[]
+  next_steps: string[]
+}
+
+function cleanAnalysisText(text: string) {
+  return text
+    // Remove LaTeX inline math markers
+    .replace(/\$\$/g, '')
+    .replace(/\$/g, '')
+
+    // Convert \text{something} → something
+    .replace(/\\text\{([^{}]*)\}/g, '$1')
+
+    // Convert common LaTeX formatting
+    .replace(/\\mathrm\{([^{}]*)\}/g, '$1')
+    .replace(/\\mathbf\{([^{}]*)\}/g, '$1')
+    .replace(/\\mathit\{([^{}]*)\}/g, '$1')
+    .replace(/\\emph\{([^{}]*)\}/g, '$1')
+
+    // Percent signs
+    .replace(/\\%/g, '%')
+
+    // Common LaTeX symbols
+    .replace(/\\times/g, '×')
+    .replace(/\\pm/g, '±')
+    .replace(/\\geq/g, '≥')
+    .replace(/\\leq/g, '≤')
+    .replace(/\\neq/g, '≠')
+    .replace(/\\approx/g, '≈')
+    .replace(/\\rightarrow/g, '→')
+    .replace(/\\to/g, '→')
+    .replace(/\\alpha/g, 'α')
+    .replace(/\\beta/g, 'β')
+    .replace(/\\gamma/g, 'γ')
+    .replace(/\\delta/g, 'δ')
+    .replace(/\\mu/g, 'μ')
+    .replace(/\\sigma/g, 'σ')
+
+    // Escaped punctuation
+    .replace(/\\–/g, '–')
+    .replace(/\\—/g, '—')
+    .replace(/\\-/g, '-')
+    .replace(/\\_/g, '_')
+    .replace(/\\\./g, '.')
+    .replace(/\\,/g, ',')
+    .replace(/\\;/g, ';')
+    .replace(/\\:/g, ':')
+    .replace(/\\\(/g, '(')
+    .replace(/\\\)/g, ')')
+    .replace(/\\\[/g, '[')
+    .replace(/\\\]/g, ']')
+
+    // Remove remaining simple LaTeX braces
+    .replace(/\{([^{}]*)\}/g, '$1')
+
+    // Remove Markdown headings and emphasis produced by Gemini
+    .replace(/^\s*#{1,6}\s*/gm, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/\*(.*?)\*/g, '$1')
+
+    // Normalize Markdown bullets
+    .replace(/^\s*\*\s+/gm, '• ')
+    .replace(/^\s*-\s+/gm, '• ')
+
+    // Clean excessive spaces
+    .replace(/[ \t]+/g, ' ')
+    .trim()
+}
+
+function parseAnalysis(text: string): AnalysisSection[] {
+  const cleanedText = cleanAnalysisText(text)
+
+  const sectionNames = [
+    'RESEARCH QUESTION',
+    'KEY FINDINGS',
+    'METHODS',
+    'LIMITATIONS',
+    'RESEARCH GAP',
+    'WHY IT MATTERS',
+    'RESEARCH DIRECTIONS',
+  ]
+
+  const escapedNames = sectionNames.map((name) =>
+    name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+  )
+
+  const sectionRegex = new RegExp(
+    `(?:^|\\n)\\s*(${escapedNames.join(
+      '|',
+    )})\\s*:?\\s*\\n?`,
+    'gi',
+  )
+
+  const matches = [
+    ...cleanedText.matchAll(sectionRegex),
+  ]
+
+  if (matches.length === 0) {
+    return [
+      {
+        title: 'ANALYSIS',
+        content: cleanedText,
+      },
+    ]
+  }
+
+  const sections: AnalysisSection[] = []
+
+  matches.forEach((match, index) => {
+    const title = match[1]
+
+    if (!title) {
+      return
+    }
+
+    const start = (match.index ?? 0) + match[0].length
+
+    const end =
+      index + 1 < matches.length
+        ? matches[index + 1].index ?? cleanedText.length
+        : cleanedText.length
+
+    const content = cleanedText
+      .slice(start, end)
+      .trim()
+
+    if (content) {
+      sections.push({
+        title: title.toUpperCase(),
+        content,
+      })
+    }
+  })
+
+  return sections
+}
+
+export default function LiteratureSearch() {
+  const [query, setQuery] = useState('')
+  const [papers, setPapers] = useState<PubMedPaper[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  const [selectedPaper, setSelectedPaper] =
+    useState<PubMedPaper | null>(null)
+
+  const [paperDetails, setPaperDetails] =
+    useState<PubMedPaperDetails | null>(null)
+
+  const [loadingDetails, setLoadingDetails] =
+    useState(false)
+
+  const [projects, setProjects] = useState<Project[]>([])
+  const [selectedProjectId, setSelectedProjectId] =
+    useState('')
+
+  const [loadingProjects, setLoadingProjects] =
+    useState(false)
+
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState('')
+
+  const [analyzing, setAnalyzing] = useState(false)
+  const [analysis, setAnalysis] = useState('')
+  const [analysisError, setAnalysisError] =
+    useState('')
+
+  const [researchPlanDirection, setResearchPlanDirection] =
+    useState('')
+
+  const [researchPlan, setResearchPlan] =
+    useState<ResearchPlan | null>(null)
+
+  const [researchPlanLoading, setResearchPlanLoading] =
+    useState(false)
+
+  const [researchPlanError, setResearchPlanError] =
+    useState('')
+
+  useEffect(() => {
+    loadProjects()
+  }, [])
+
+  async function loadProjects() {
+    setLoadingProjects(true)
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+
+    if (!user) {
+      setLoadingProjects(false)
+      return
+    }
+
+    const { data, error } = await supabase
+      .from('research_projects')
+      .select('id, name')
+      .eq('user_id', user.id)
+      .eq('status', 'active')
+      .order('created_at', {
+        ascending: false,
+      })
+
+    if (!error && data) {
+      setProjects(data)
+    }
+
+    setLoadingProjects(false)
+  }
+
+  async function handleSearch() {
+    const trimmedQuery = query.trim()
+
+    if (!trimmedQuery) {
+      return
+    }
+
+    setLoading(true)
+    setError('')
+    setPapers([])
+    setSelectedPaper(null)
+    setPaperDetails(null)
+    setAnalysis('')
+    setAnalysisError('')
+    setResearchPlanDirection('')
+    setResearchPlan(null)
+    setResearchPlanLoading(false)
+    setResearchPlanError('')
+    setSaved(false)
+    setSaveError('')
+
+    try {
+      const results =
+        await searchPubMed(trimmedQuery)
+
+      setPapers(results)
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+
+      if (user) {
+        await supabase
+          .from('search_history')
+          .insert({
+            user_id: user.id,
+            query: trimmedQuery,
+            search_type: 'pubmed',
+          })
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'PubMed search failed.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleOpenPaper(
+    paper: PubMedPaper,
+  ) {
+    setSelectedPaper(paper)
+    setPaperDetails(null)
+    setAnalysis('')
+    setAnalysisError('')
+    setResearchPlanDirection('')
+    setResearchPlan(null)
+    setResearchPlanLoading(false)
+    setResearchPlanError('')
+    setSaved(false)
+    setSaveError('')
+    setLoadingDetails(true)
+
+    try {
+      const details =
+        await getPubMedPaper(paper.pmid)
+
+      setPaperDetails(details)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to retrieve paper details.',
+      )
+    } finally {
+      setLoadingDetails(false)
+    }
+  }
+
+  function closeModal() {
+    if (analyzing) {
+      return
+    }
+
+    setSelectedPaper(null)
+    setPaperDetails(null)
+    setAnalysis('')
+    setAnalysisError('')
+    setResearchPlanDirection('')
+    setResearchPlan(null)
+    setResearchPlanLoading(false)
+    setResearchPlanError('')
+    setSaved(false)
+    setSaveError('')
+  }
+
+  async function handleAnalyzePaper() {
+    if (!paperDetails) {
+      return
+    }
+
+    setAnalyzing(true)
+    setAnalysis('')
+    setAnalysisError('')
+
+    try {
+      const response = await fetch(
+        'http://localhost:5000/api/ai/analyze-paper',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            title: paperDetails.title,
+            authors: paperDetails.authors,
+            journal: paperDetails.journal,
+            publication_year:
+              paperDetails.publication_year,
+            abstract: paperDetails.abstract,
+          }),
+        },
+      )
+
+      const data = (await response.json()) as {
+        analysis?: string
+        error?: string
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          data.error || 'AI analysis failed.',
+        )
+      }
+
+      setAnalysis(data.analysis || '')
+    } catch (err) {
+      setAnalysisError(
+        err instanceof Error
+          ? err.message
+          : 'AI analysis failed.',
+      )
+    } finally {
+      setAnalyzing(false)
+    }
+  }
+
+  async function handleGenerateResearchPlan(
+    direction: string,
+  ) {
+    if (!paperDetails || !direction) {
+      return
+    }
+
+    setResearchPlanDirection(direction)
+    setResearchPlan(null)
+    setResearchPlanError('')
+    setResearchPlanLoading(true)
+
+    try {
+      const response = await fetch(
+        'http://localhost:5000/api/ai/research-plan',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            title: paperDetails.title,
+            authors: paperDetails.authors,
+            journal: paperDetails.journal,
+            publication_year:
+              paperDetails.publication_year,
+            abstract: paperDetails.abstract,
+            direction,
+          }),
+        },
+      )
+
+      const data = (await response.json()) as {
+        researchPlan?: ResearchPlan
+        error?: string
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          data.error ||
+            'Research plan generation failed.',
+        )
+      }
+
+      if (!data.researchPlan) {
+        throw new Error(
+          'Research plan was not returned.',
+        )
+      }
+
+      setResearchPlan(data.researchPlan)
+    } catch (err) {
+      setResearchPlanError(
+        err instanceof Error
+          ? err.message
+          : 'Research plan generation failed.',
+      )
+    } finally {
+      setResearchPlanLoading(false)
+    }
+  }
+
+  async function handleSavePaper() {
+    if (!paperDetails) {
+      return
+    }
+
+    if (!selectedProjectId) {
+      setSaveError(
+        'Please select a research project first.',
+      )
+      return
+    }
+
+    setSaving(true)
+    setSaveError('')
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+
+      if (!user) {
+        throw new Error(
+          'You must be signed in to save a paper.',
+        )
+      }
+
+      const { error } = await supabase
+        .from('saved_papers')
+        .insert({
+          user_id: user.id,
+          project_id: selectedProjectId,
+          title: paperDetails.title,
+          authors: paperDetails.authors,
+          abstract: paperDetails.abstract,
+          journal: paperDetails.journal,
+          publication_year:
+            paperDetails.publication_year
+              ? Number(
+                  paperDetails.publication_year,
+                )
+              : null,
+          pmid: paperDetails.pmid,
+          url: paperDetails.url,
+        })
+
+      if (error) {
+        throw new Error(error.message)
+      }
+
+      setSaved(true)
+    } catch (err) {
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to save paper.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function openPubMed() {
+    if (!paperDetails) {
+      return
+    }
+
+    window.open(
+      paperDetails.url,
+      '_blank',
+      'noopener,noreferrer',
+    )
+  }
+
+  const analysisSections = analysis
+    ? parseAnalysis(analysis)
+    : []
+
+  return (
+    <section className="mx-auto w-full max-w-6xl px-6 py-16">
+      {/* Header */}
+      <div className="mb-10">
+        <div className="mb-3 flex items-center gap-2 text-[#6f816d]">
+          <FileText size={16} />
+
+          <span className="text-[11px] font-semibold uppercase tracking-[0.2em]">
+            Literature Discovery
+          </span>
+        </div>
+
+        <h2 className="font-serif text-4xl tracking-[-0.03em] text-[#19321d]">
+          Search the biomedical literature.
+        </h2>
+
+        <p className="mt-3 max-w-2xl text-sm leading-7 text-[#647064]">
+          Search PubMed, inspect papers, save useful
+          research to your projects, and use BioQuery
+          to understand the scientific context.
+        </p>
+      </div>
+
+      {/* Search */}
+      <div className="border border-[#d5ddd1] bg-[#fbfcf8] p-3 shadow-[0_8px_30px_rgba(35,60,40,0.05)]">
+        <div className="flex flex-col gap-3 md:flex-row">
+          <div className="relative flex-1">
+            <Search
+              size={18}
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-[#7b8978]"
+            />
+
+            <input
+              value={query}
+              onChange={(event) =>
+                setQuery(event.target.value)
+              }
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  handleSearch()
+                }
+              }}
+              placeholder="e.g. BRCA1, prostate cancer, CRISPR..."
+              className="h-12 w-full border border-[#d7dfd4] bg-white pl-11 pr-4 text-sm text-[#243827] outline-none transition focus:border-[#7d9878]"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSearch}
+            disabled={loading}
+            className="flex h-12 items-center justify-center gap-2 bg-[#294b2f] px-7 text-xs font-semibold uppercase tracking-[0.15em] text-white transition hover:bg-[#1f3c25] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {loading ? (
+              <>
+                <Loader2
+                  size={15}
+                  className="animate-spin"
+                />
+                Searching
+              </>
+            ) : (
+              <>
+                <Search size={15} />
+                Search
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Error */}
+      {error && (
+        <div className="mt-6 border border-[#e1c7c1] bg-[#fff8f6] px-5 py-4 text-sm text-[#8b5148]">
+          {error}
+        </div>
+      )}
+
+      {/* Results */}
+      <div className="mt-10">
+        {loading && (
+          <div className="flex items-center gap-3 py-12 text-sm text-[#687568]">
+            <Loader2
+              size={18}
+              className="animate-spin"
+            />
+            Searching PubMed...
+          </div>
+        )}
+
+        {!loading &&
+          papers.length === 0 &&
+          !error && (
+            <div className="border-t border-[#d9dfd6] py-12">
+              <p className="font-serif text-xl text-[#354635]">
+                Start with a research term.
+              </p>
+
+              <p className="mt-2 text-sm text-[#758074]">
+                Try a gene, disease, pathway, drug,
+                biomarker, or biological process.
+              </p>
+            </div>
+          )}
+
+        {!loading && papers.length > 0 && (
+          <div>
+            <div className="mb-5 flex items-center justify-between border-b border-[#d8ded5] pb-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#71806f]">
+                {papers.length} papers found
+              </p>
+            </div>
+
+            <div className="divide-y divide-[#dce2da]">
+              {papers.map((paper) => (
+                <article
+                  key={paper.pmid}
+                  className="group py-7"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleOpenPaper(paper)
+                    }
+                    className="w-full text-left"
+                  >
+                    <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                      <div className="max-w-4xl">
+                        <h3 className="font-serif text-xl leading-7 text-[#243b27] transition group-hover:text-[#527151]">
+                          {paper.title}
+                        </h3>
+
+                        <p className="mt-2 text-sm text-[#697469]">
+                          {paper.authors ||
+                            'Authors unavailable'}
+                        </p>
+
+                        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] uppercase tracking-[0.1em] text-[#879084]">
+                          {paper.journal && (
+                            <span>
+                              {paper.journal}
+                            </span>
+                          )}
+
+                          {paper.publication_year && (
+                            <span>
+                              {paper.publication_year}
+                            </span>
+                          )}
+
+                          <span>
+                            PMID {paper.pmid}
+                          </span>
+                        </div>
+                      </div>
+
+                      <span className="flex shrink-0 items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#63745f]">
+                        View paper
+                        <ExternalLink
+                          size={14}
+                        />
+                      </span>
+                    </div>
+                  </button>
+                </article>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Paper Modal */}
+      {selectedPaper && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#17251a]/45 p-4 backdrop-blur-[2px]">
+          <div className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto border border-[#d4ddd1] bg-[#fbfcf8] shadow-[0_25px_80px_rgba(20,40,25,0.2)]">
+            {/* Modal Header */}
+            <div className="sticky top-0 z-10 flex items-start justify-between border-b border-[#d9dfd6] bg-[#fbfcf8]/95 px-6 py-5 backdrop-blur">
+              <div className="pr-6">
+                <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#71806f]">
+                  PubMed • PMID {selectedPaper.pmid}
+                </div>
+
+                <h2 className="font-serif text-2xl leading-8 text-[#1f3723]">
+                  {selectedPaper.title}
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeModal}
+                className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#d6ded3] text-[#667265] transition hover:bg-[#eef2eb]"
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="px-6 py-7">
+              {loadingDetails ? (
+                <div className="flex items-center gap-3 py-16 text-sm text-[#6d796b]">
+                  <Loader2
+                    size={18}
+                    className="animate-spin"
+                  />
+                  Loading paper details...
+                </div>
+              ) : paperDetails ? (
+                <>
+                  {/* Metadata */}
+                  <div className="grid gap-5 border-b border-[#d9dfd6] pb-7 md:grid-cols-3">
+                    <div>
+                      <div className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#899487]">
+                        Authors
+                      </div>
+
+                      <p className="mt-2 text-sm leading-6 text-[#425043]">
+                        {paperDetails.authors ||
+                          'Not available'}
+                      </p>
+                    </div>
+
+                    <div>
+                      <div className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#899487]">
+                        Journal
+                      </div>
+
+                      <p className="mt-2 text-sm leading-6 text-[#425043]">
+                        {paperDetails.journal ||
+                          'Not available'}
+                      </p>
+                    </div>
+
+                    <div>
+                      <div className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#899487]">
+                        Publication
+                      </div>
+
+                      <p className="mt-2 text-sm leading-6 text-[#425043]">
+                        {paperDetails.publication_year ||
+                          'Not available'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Abstract */}
+                  <div className="pt-7">
+                    <div className="mb-3 flex items-center gap-2">
+                      <span className="h-1.5 w-1.5 bg-[#6d8a69]" />
+
+                      <h3 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#647161]">
+                        Abstract
+                      </h3>
+                    </div>
+
+                    <p className="whitespace-pre-line text-sm leading-7 text-[#465346]">
+                      {paperDetails.abstract ||
+                        'No abstract is available for this paper.'}
+                    </p>
+                  </div>
+
+                  {/* AI Analysis */}
+                  <div className="mt-10 border-t border-[#d9dfd6] pt-7">
+                    <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+                      <div>
+                        <div className="mb-2 flex items-center gap-2">
+                          <Sparkles
+                            size={15}
+                            className="text-[#5f805b]"
+                          />
+
+                          <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5f765d]">
+                            BioQuery Intelligence
+                          </span>
+                        </div>
+
+                        <h3 className="font-serif text-2xl text-[#243b27]">
+                          Understand this paper.
+                        </h3>
+
+                        <p className="mt-2 max-w-xl text-sm leading-6 text-[#718071]">
+                          Generate a structured research
+                          analysis and identify potential
+                          research directions.
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleAnalyzePaper}
+                        disabled={analyzing}
+                        className="flex shrink-0 items-center justify-center gap-2 bg-[#294b2f] px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-white transition hover:bg-[#1f3c25] disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {analyzing ? (
+                          <>
+                            <Loader2
+                              size={14}
+                              className="animate-spin"
+                            />
+                            Analyzing...
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles size={14} />
+                            Analyze with BioQuery
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {analysisError && (
+                      <div className="mt-5 border border-[#e1c7c1] bg-[#fff8f6] px-5 py-4 text-sm text-[#8b5148]">
+                        {analysisError}
+                      </div>
+                    )}
+
+                    {analyzing && (
+                      <div className="mt-6 border border-[#d7dfd4] bg-[#f6f8f3] px-5 py-5">
+                        <div className="flex items-center gap-3">
+                          <div className="h-2 w-2 animate-pulse rounded-full bg-[#718e6d]" />
+
+                          <p className="text-sm text-[#627061]">
+                            BioQuery is reading the
+                            paper and extracting its
+                            research context...
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {analysis && (
+                      <div className="mt-7 space-y-5">
+                        {analysisSections.map(
+                          (section) => {
+                            const isDirections =
+                              section.title ===
+                              'RESEARCH DIRECTIONS'
+
+                            return (
+                              <div
+                                key={String(section.title)}
+                                className={
+                                  isDirections
+                                    ? 'border border-[#bfd0ba] bg-[#f0f5ed] p-6'
+                                    : 'border-t border-[#dce2d9] pt-5'
+                                }
+                              >
+                                <div className="mb-3 flex items-center gap-2">
+                                  {isDirections && (
+                                    <Sparkles
+                                      size={14}
+                                      className="text-[#5e7d59]"
+                                    />
+                                  )}
+
+                                  <h4
+                                    className={`text-[11px] font-semibold uppercase tracking-[0.18em] ${
+                                      isDirections
+                                        ? 'text-[#4d7049]'
+                                        : 'text-[#6a7768]'
+                                    }`}
+                                  >
+                                    {section.title}
+                                  </h4>
+                                </div>
+
+                                {isDirections ? (
+                                  <div className="space-y-4">
+                                    {section.content
+                                      .split(/\n(?=\s*(?:\d+\.|•))/)
+                                      .flatMap((chunk) =>
+                                        chunk
+                                          .split(/\n\s*\n+/)
+                                          .map((item) => item.trim())
+                                          .filter(Boolean),
+                                      )
+                                      .map((direction, index) => {
+                                        const cleanedDirection =
+                                          direction
+                                            .replace(
+                                              /^\s*(?:\d+\.|•)\s*/,
+                                              '',
+                                            )
+                                            .trim()
+
+                                        if (!cleanedDirection) {
+                                          return null
+                                        }
+
+                                        const directionParts =
+                                          cleanedDirection.match(
+                                            /^([^:\n]{8,120}):\s*([\s\S]*)$/,
+                                          )
+
+                                        const directionTitle =
+                                          directionParts?.[1]?.trim() ||
+                                          `Research direction ${index + 1}`
+
+                                        const directionDescription =
+                                          directionParts?.[2]?.trim() ||
+                                          cleanedDirection
+
+                                        return (
+                                          <div
+                                            key={String(
+                                              `${section.title}-direction-${index}`,
+                                            )}
+                                            className="border border-[#cbd8c7] bg-[#f8faf5] p-5"
+                                          >
+                                            <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+                                              <div className="min-w-0">
+                                                <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#71836d]">
+                                                  Direction{' '}
+                                                  {String(
+                                                    index + 1,
+                                                  ).padStart(2, '0')}
+                                                </div>
+
+                                                <h5 className="font-serif text-lg leading-7 text-[#29452d]">
+                                                  {directionTitle}
+                                                </h5>
+
+                                                <p className="mt-2 whitespace-pre-line text-sm leading-7 text-[#526052]">
+                                                  {directionDescription}
+                                                </p>
+                                              </div>
+
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  handleGenerateResearchPlan(
+                                                    cleanedDirection,
+                                                  )
+                                                }
+                                                disabled={
+                                                  researchPlanLoading
+                                                }
+                                                className="flex shrink-0 items-center justify-center gap-2 border border-[#6f8b69] bg-white px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.13em] text-[#456242] transition hover:bg-[#e9f0e6] disabled:cursor-not-allowed disabled:opacity-60"
+                                              >
+                                                {researchPlanLoading &&
+                                                researchPlanDirection ===
+                                                  cleanedDirection ? (
+                                                  <>
+                                                    <Loader2
+                                                      size={13}
+                                                      className="animate-spin"
+                                                    />
+                                                    Building plan
+                                                  </>
+                                                ) : (
+                                                  <>
+                                                    <Sparkles
+                                                      size={13}
+                                                    />
+                                                    Explore direction
+                                                  </>
+                                                )}
+                                              </button>
+                                            </div>
+                                          </div>
+                                        )
+                                      })}
+                                  </div>
+                                ) : (
+                                  <div className="whitespace-pre-line text-sm leading-7 text-[#435044]">
+                                    {section.content}
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          },
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {researchPlanError && (
+                    <div className="mt-6 border border-[#e1c7c1] bg-[#fff8f6] px-5 py-4 text-sm text-[#8b5148]">
+                      {researchPlanError}
+                    </div>
+                  )}
+
+                  {researchPlanLoading && (
+                    <div className="mt-6 border border-[#cbd8c7] bg-[#f3f7f0] p-6">
+                      <div className="flex items-center gap-3">
+                        <Loader2
+                          size={17}
+                          className="animate-spin text-[#5e7d59]"
+                        />
+
+                        <div>
+                          <p className="text-sm font-medium text-[#385139]">
+                            Building your research plan...
+                          </p>
+
+                          <p className="mt-1 text-xs leading-5 text-[#718071]">
+                            BioQuery is turning this direction into a practical study plan.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {researchPlan && (
+                    <div className="mt-7 border border-[#bfcfba] bg-[#f7faf4] p-6">
+                      <div className="mb-6 border-b border-[#d5dfd1] pb-5">
+                        <div className="mb-2 flex items-center gap-2">
+                          <Sparkles
+                            size={15}
+                            className="text-[#5e7d59]"
+                          />
+
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#5e775b]">
+                            Proposed Research Plan
+                          </span>
+                        </div>
+
+                        <h4 className="font-serif text-2xl leading-8 text-[#263f2a]">
+                          {researchPlanDirection}
+                        </h4>
+                      </div>
+
+                      <div className="space-y-6">
+                        <div>
+                          <h5 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#6c7b69]">
+                            Research Question
+                          </h5>
+                          <p className="mt-2 text-sm leading-7 text-[#435044]">
+                            {cleanAnalysisText(
+                              researchPlan.research_question,
+                            )}
+                          </p>
+                        </div>
+
+                        <div>
+                          <h5 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#6c7b69]">
+                            Hypothesis
+                          </h5>
+                          <p className="mt-2 text-sm leading-7 text-[#435044]">
+                            {cleanAnalysisText(
+                              researchPlan.hypothesis,
+                            )}
+                          </p>
+                        </div>
+
+                        <div className="grid gap-6 md:grid-cols-2">
+                          <div>
+                            <h5 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#6c7b69]">
+                              Objectives
+                            </h5>
+                            <ul className="mt-3 space-y-2">
+                              {researchPlan.objectives.map(
+                                (item, index) => (
+                                  <li
+                                    key={String(
+                                      `objective-${index}`,
+                                    )}
+                                    className="flex gap-3 text-sm leading-6 text-[#435044]"
+                                  >
+                                    <span className="mt-2 h-1.5 w-1.5 shrink-0 bg-[#718d6d]" />
+                                    <span>
+                                      {cleanAnalysisText(item)}
+                                    </span>
+                                  </li>
+                                ),
+                              )}
+                            </ul>
+                          </div>
+
+                          <div>
+                            <h5 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#6c7b69]">
+                              Data Requirements
+                            </h5>
+                            <ul className="mt-3 space-y-2">
+                              {researchPlan.data_requirements.map(
+                                (item, index) => (
+                                  <li
+                                    key={String(
+                                      `data-${index}`,
+                                    )}
+                                    className="flex gap-3 text-sm leading-6 text-[#435044]"
+                                  >
+                                    <span className="mt-2 h-1.5 w-1.5 shrink-0 bg-[#718d6d]" />
+                                    <span>
+                                      {cleanAnalysisText(item)}
+                                    </span>
+                                  </li>
+                                ),
+                              )}
+                            </ul>
+                          </div>
+                        </div>
+
+                        <div>
+                          <h5 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#6c7b69]">
+                            Proposed Methodology
+                          </h5>
+                          <ol className="mt-3 space-y-3">
+                            {researchPlan.methodology.map(
+                              (item, index) => (
+                                <li
+                                  key={String(
+                                    `method-${index}`,
+                                  )}
+                                  className="flex gap-3 text-sm leading-6 text-[#435044]"
+                                >
+                                  <span className="flex h-6 w-6 shrink-0 items-center justify-center border border-[#c6d3c2] text-[10px] font-semibold text-[#587153]">
+                                    {index + 1}
+                                  </span>
+                                  <span>
+                                    {cleanAnalysisText(item)}
+                                  </span>
+                                </li>
+                              ),
+                            )}
+                          </ol>
+                        </div>
+
+                        <div>
+                          <h5 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#6c7b69]">
+                            Bioinformatics Approach
+                          </h5>
+                          <ul className="mt-3 space-y-2">
+                            {researchPlan.bioinformatics_approach.map(
+                              (item, index) => (
+                                <li
+                                  key={String(
+                                    `bioinformatics-${index}`,
+                                  )}
+                                  className="flex gap-3 text-sm leading-6 text-[#435044]"
+                                >
+                                  <span className="mt-2 h-1.5 w-1.5 shrink-0 bg-[#718d6d]" />
+                                  <span>
+                                    {cleanAnalysisText(item)}
+                                  </span>
+                                </li>
+                              ),
+                            )}
+                          </ul>
+                        </div>
+
+                        <div className="grid gap-6 md:grid-cols-2">
+                          <div>
+                            <h5 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#6c7b69]">
+                              Expected Outcomes
+                            </h5>
+                            <ul className="mt-3 space-y-2">
+                              {researchPlan.expected_outcomes.map(
+                                (item, index) => (
+                                  <li
+                                    key={String(
+                                      `outcome-${index}`,
+                                    )}
+                                    className="flex gap-3 text-sm leading-6 text-[#435044]"
+                                  >
+                                    <span className="mt-2 h-1.5 w-1.5 shrink-0 bg-[#718d6d]" />
+                                    <span>
+                                      {cleanAnalysisText(item)}
+                                    </span>
+                                  </li>
+                                ),
+                              )}
+                            </ul>
+                          </div>
+
+                          <div>
+                            <h5 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#6c7b69]">
+                              Potential Limitations
+                            </h5>
+                            <ul className="mt-3 space-y-2">
+                              {researchPlan.limitations.map(
+                                (item, index) => (
+                                  <li
+                                    key={String(
+                                      `limitation-${index}`,
+                                    )}
+                                    className="flex gap-3 text-sm leading-6 text-[#435044]"
+                                  >
+                                    <span className="mt-2 h-1.5 w-1.5 shrink-0 bg-[#718d6d]" />
+                                    <span>
+                                      {cleanAnalysisText(item)}
+                                    </span>
+                                  </li>
+                                ),
+                              )}
+                            </ul>
+                          </div>
+                        </div>
+
+                        <div className="border-t border-[#d5dfd1] pt-5">
+                          <h5 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#5d7659]">
+                            Practical Next Steps
+                          </h5>
+                          <ol className="mt-3 space-y-3">
+                            {researchPlan.next_steps.map(
+                              (item, index) => (
+                                <li
+                                  key={String(
+                                    `next-step-${index}`,
+                                  )}
+                                  className="flex gap-3 text-sm leading-6 text-[#435044]"
+                                >
+                                  <span className="font-serif text-base text-[#688163]">
+                                    {index + 1}.
+                                  </span>
+                                  <span>
+                                    {cleanAnalysisText(item)}
+                                  </span>
+                                </li>
+                              ),
+                            )}
+                          </ol>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Save Section */}
+                  <div className="mt-10 border-t border-[#d9dfd6] pt-7">
+                    <div className="mb-4">
+                      <div className="mb-1 flex items-center gap-2">
+                        <Bookmark
+                          size={15}
+                          className="text-[#63745f]"
+                        />
+
+                        <h3 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#647161]">
+                          Save to research
+                        </h3>
+                      </div>
+
+                      <p className="text-sm text-[#748074]">
+                        Add this paper to one of your
+                        active research projects.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col gap-3 md:flex-row">
+                      <select
+                        value={selectedProjectId}
+                        onChange={(event) =>
+                          setSelectedProjectId(
+                            event.target.value,
+                          )
+                        }
+                        disabled={loadingProjects || saved}
+                        className="h-11 flex-1 border border-[#d5ddd2] bg-white px-3 text-sm text-[#344334] outline-none focus:border-[#7d9878] disabled:opacity-60"
+                      >
+                        <option value="">
+                          {loadingProjects
+                            ? 'Loading projects...'
+                            : 'Select a research project'}
+                        </option>
+
+                        {projects.map((project) => (
+                          <option
+                            key={project.id}
+                            value={project.id}
+                          >
+                            {project.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={handleSavePaper}
+                        disabled={
+                          saving ||
+                          saved ||
+                          !selectedProjectId
+                        }
+                        className="flex h-11 items-center justify-center gap-2 bg-[#e7eee3] px-5 text-[11px] font-semibold uppercase tracking-[0.13em] text-[#355036] transition hover:bg-[#dce8d8] disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {saving ? (
+                          <>
+                            <Loader2
+                              size={14}
+                              className="animate-spin"
+                            />
+                            Saving
+                          </>
+                        ) : saved ? (
+                          <>
+                            <Check size={14} />
+                            Saved
+                          </>
+                        ) : (
+                          <>
+                            <Bookmark size={14} />
+                            Save Paper
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {saveError && (
+                      <p className="mt-3 text-xs text-[#9a5b50]">
+                        {saveError}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* PubMed Button */}
+                  <div className="mt-7 flex justify-end border-t border-[#d9dfd6] pt-6">
+                    <button
+                      type="button"
+                      onClick={openPubMed}
+                      className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.13em] text-[#526550] transition hover:text-[#294b2f]"
+                    >
+                      Open original PubMed record
+                      <ExternalLink size={14} />
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}

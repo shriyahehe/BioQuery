@@ -1,0 +1,495 @@
+import { useEffect, useState } from 'react'
+import {
+  ArrowUpRight,
+  ExternalLink,
+  FolderPlus,
+  Loader2,
+  Plus,
+} from 'lucide-react'
+
+import { supabase } from '../lib/supabase'
+
+type ResearchProject = {
+  id: string
+  name: string
+  description: string | null
+  status: 'active' | 'archived'
+  created_at: string
+  updated_at: string
+}
+
+type SavedPaper = {
+  id: string
+  project_id: string | null
+  title: string
+  authors: string | null
+  journal: string | null
+  publication_year: number | null
+  pmid: string | null
+  url: string | null
+}
+
+function ResearchWorkspace() {
+  const [projectName, setProjectName] = useState('')
+  const [description, setDescription] = useState('')
+
+  const [projects, setProjects] = useState<
+    ResearchProject[]
+  >([])
+
+  const [savedPapers, setSavedPapers] = useState<
+    SavedPaper[]
+  >([])
+
+  const [loadingProjects, setLoadingProjects] =
+    useState(true)
+
+  const [loadingPapers, setLoadingPapers] =
+    useState(true)
+
+  const [creating, setCreating] = useState(false)
+
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
+  async function loadProjects() {
+    setLoadingProjects(true)
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+
+      if (!user) {
+        setProjects([])
+        return
+      }
+
+      const { data, error: fetchError } =
+        await supabase
+          .from('research_projects')
+          .select(
+            'id, name, description, status, created_at, updated_at',
+          )
+          .eq('user_id', user.id)
+          .order('created_at', {
+            ascending: false,
+          })
+
+      if (fetchError) {
+        throw new Error(fetchError.message)
+      }
+
+      setProjects(
+        (data ?? []) as ResearchProject[],
+      )
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load research projects.',
+      )
+    } finally {
+      setLoadingProjects(false)
+    }
+  }
+
+  async function loadSavedPapers() {
+    setLoadingPapers(true)
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+
+      if (!user) {
+        setSavedPapers([])
+        return
+      }
+
+      const { data, error: fetchError } =
+        await supabase
+          .from('saved_papers')
+          .select(
+            'id, project_id, title, authors, journal, publication_year, pmid, url',
+          )
+          .eq('user_id', user.id)
+          .order('created_at', {
+            ascending: false,
+          })
+
+      if (fetchError) {
+        throw new Error(fetchError.message)
+      }
+
+      setSavedPapers(
+        (data ?? []) as SavedPaper[],
+      )
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load saved papers.',
+      )
+    } finally {
+      setLoadingPapers(false)
+    }
+  }
+
+  useEffect(() => {
+    loadProjects()
+    loadSavedPapers()
+  }, [])
+
+  async function handleCreateProject() {
+    const trimmedName = projectName.trim()
+    const trimmedDescription =
+      description.trim()
+
+    setError('')
+    setSuccess('')
+
+    if (!trimmedName) {
+      setError('Please enter a project name.')
+      return
+    }
+
+    if (!trimmedDescription) {
+      setError(
+        'Please enter a project description.',
+      )
+      return
+    }
+
+    setCreating(true)
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+
+      if (!user) {
+        throw new Error(
+          'You must be signed in to create a project.',
+        )
+      }
+
+      const { data, error: insertError } =
+        await supabase
+          .from('research_projects')
+          .insert({
+            user_id: user.id,
+            name: trimmedName,
+            description: trimmedDescription,
+            status: 'active',
+          })
+          .select(
+            'id, name, description, status, created_at, updated_at',
+          )
+          .single()
+
+      if (insertError) {
+        throw new Error(insertError.message)
+      }
+
+      setProjects((current) => [
+        data as ResearchProject,
+        ...current,
+      ])
+
+      setProjectName('')
+      setDescription('')
+      setSuccess('Research project created.')
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to create research project.',
+      )
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  function getProjectPapers(projectId: string) {
+    return savedPapers.filter(
+      (paper) => paper.project_id === projectId,
+    )
+  }
+
+  return (
+    <section
+      id="workspace"
+      className="border-t border-[#d6e0d1] bg-[#fafbf7] px-5 py-16 md:px-8 md:py-20"
+    >
+      <div className="mx-auto max-w-[1200px]">
+
+        {/* Header */}
+        <div className="mb-10 max-w-[700px]">
+          <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.24em] text-[#68806e]">
+            Research workspace
+          </p>
+
+          <h2 className="font-serif text-[44px] leading-[0.95] tracking-[-0.045em] text-[#17301c] md:text-[58px]">
+            Your research,
+            <br />
+            organized.
+          </h2>
+
+          <p className="mt-4 max-w-[600px] text-[14px] leading-6 text-[#617066]">
+            Create focused research projects and
+            keep the literature behind each
+            investigation in one place.
+          </p>
+        </div>
+
+        {/* Create project */}
+        <div className="grid gap-8 lg:grid-cols-[0.8fr_1.2fr]">
+
+          <div className="rounded-[24px] border border-[#d6e0d1] bg-[#f5f7f0] p-6">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#17301c] text-[#f5f7f0]">
+                <FolderPlus size={17} />
+              </div>
+
+              <div>
+                <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#68806e]">
+                  New project
+                </p>
+
+                <h3 className="font-serif text-[23px] text-[#17301c]">
+                  Start an investigation
+                </h3>
+              </div>
+            </div>
+
+            <div className="mt-6 space-y-4">
+
+              <input
+                type="text"
+                value={projectName}
+                onChange={(event) =>
+                  setProjectName(event.target.value)
+                }
+                placeholder="Project name"
+                className="w-full rounded-xl border border-[#cbd8c8] bg-[#fafbf7] px-4 py-3 text-[13px] text-[#17301c] outline-none placeholder:text-[#9aa79d] focus:border-[#6f9276] focus:ring-2 focus:ring-[#dfe9db]"
+              />
+
+              <textarea
+                value={description}
+                onChange={(event) =>
+                  setDescription(event.target.value)
+                }
+                placeholder="What are you investigating?"
+                rows={5}
+                className="w-full resize-none rounded-xl border border-[#cbd8c8] bg-[#fafbf7] px-4 py-3 text-[13px] leading-5 text-[#17301c] outline-none placeholder:text-[#9aa79d] focus:border-[#6f9276] focus:ring-2 focus:ring-[#dfe9db]"
+              />
+
+              <button
+                type="button"
+                onClick={handleCreateProject}
+                disabled={creating}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#17301c] px-6 py-3.5 text-[13px] font-semibold text-[#f5f7f0] transition hover:bg-[#214a29] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {creating ? (
+                  <>
+                    <Loader2
+                      size={15}
+                      className="animate-spin"
+                    />
+                    Creating...
+                  </>
+                ) : (
+                  <>
+                    <Plus size={15} />
+                    Create project
+                  </>
+                )}
+              </button>
+
+              {error && (
+                <div className="rounded-xl border border-[#e2c9c4] bg-[#fbefed] px-4 py-3 text-[12px] leading-5 text-[#8a5148]">
+                  {error}
+                </div>
+              )}
+
+              {success && (
+                <div className="rounded-xl border border-[#cbd8c8] bg-[#eef3e9] px-4 py-3 text-[12px] leading-5 text-[#526358]">
+                  {success}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Projects */}
+          <div>
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#68806e]">
+                  Your projects
+                </p>
+
+                <p className="mt-1 text-[12px] text-[#829087]">
+                  {projects.length}{' '}
+                  {projects.length === 1
+                    ? 'project'
+                    : 'projects'}
+                </p>
+              </div>
+            </div>
+
+            {loadingProjects ? (
+              <div className="flex items-center justify-center rounded-[24px] border border-[#d6e0d1] bg-[#f5f7f0] px-6 py-16">
+                <div className="flex items-center gap-2 text-[12px] uppercase tracking-[0.15em] text-[#68806e]">
+                  <Loader2
+                    size={15}
+                    className="animate-spin"
+                  />
+                  Loading projects...
+                </div>
+              </div>
+            ) : projects.length === 0 ? (
+              <div className="rounded-[24px] border border-dashed border-[#cbd8c8] bg-[#f5f7f0] px-6 py-16 text-center">
+                <p className="font-serif text-[25px] text-[#17301c]">
+                  No research projects yet.
+                </p>
+
+                <p className="mt-2 text-[13px] text-[#718076]">
+                  Create your first investigation
+                  using the form beside this panel.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {projects.map((project) => {
+                  const projectPapers =
+                    getProjectPapers(project.id)
+
+                  return (
+                    <article
+                      key={project.id}
+                      className="rounded-[24px] border border-[#d6e0d1] bg-[#f5f7f0] p-6"
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-3">
+                            <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#68806e]">
+                              Active project
+                            </span>
+
+                            <span className="text-[10px] uppercase tracking-[0.12em] text-[#9aa79d]">
+                              {projectPapers.length}{' '}
+                              {projectPapers.length === 1
+                                ? 'paper'
+                                : 'papers'}
+                            </span>
+                          </div>
+
+                          <h3 className="mt-2 font-serif text-[27px] leading-tight tracking-[-0.025em] text-[#17301c]">
+                            {project.name}
+                          </h3>
+
+                          {project.description && (
+                            <p className="mt-2 text-[13px] leading-5 text-[#617066]">
+                              {project.description}
+                            </p>
+                          )}
+                        </div>
+
+                        <ArrowUpRight
+                          size={17}
+                          className="shrink-0 text-[#829087]"
+                        />
+                      </div>
+
+                      {/* Papers in project */}
+                      {loadingPapers ? (
+                        <div className="mt-5 border-t border-[#d6e0d1] pt-5">
+                          <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.14em] text-[#829087]">
+                            <Loader2
+                              size={14}
+                              className="animate-spin"
+                            />
+                            Loading papers...
+                          </div>
+                        </div>
+                      ) : projectPapers.length > 0 ? (
+                        <div className="mt-5 border-t border-[#d6e0d1] pt-5">
+                          <p className="mb-3 text-[10px] font-medium uppercase tracking-[0.18em] text-[#829087]">
+                            Saved literature
+                          </p>
+
+                          <div className="space-y-2">
+                            {projectPapers.map((paper) => (
+                              <div
+                                key={paper.id}
+                                className="flex items-center justify-between gap-4 rounded-xl border border-[#d6e0d1] bg-[#fafbf7] px-4 py-3"
+                              >
+                                <div className="min-w-0">
+                                  <p className="truncate text-[13px] font-medium text-[#17301c]">
+                                    {paper.title}
+                                  </p>
+
+                                  <div className="mt-1 flex flex-wrap gap-2 text-[10px] uppercase tracking-[0.08em] text-[#829087]">
+                                    {paper.journal && (
+                                      <span>
+                                        {paper.journal}
+                                      </span>
+                                    )}
+
+                                    {paper.publication_year && (
+                                      <span>
+                                        {paper.publication_year}
+                                      </span>
+                                    )}
+
+                                    {paper.pmid && (
+                                      <span>
+                                        PMID {paper.pmid}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {paper.url && (
+                                  <a
+                                    href={paper.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#cbd8c8] text-[#617066] transition hover:bg-[#eef3e9] hover:text-[#17301c]"
+                                    aria-label={`Open ${paper.title}`}
+                                  >
+                                    <ExternalLink
+                                      size={14}
+                                    />
+                                  </a>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="mt-5 border-t border-[#d6e0d1] pt-5">
+                          <p className="text-[12px] text-[#829087]">
+                            No papers saved to this
+                            project yet.
+                          </p>
+                        </div>
+                      )}
+                    </article>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-10 border-t border-[#d6e0d1] pt-5 text-[10px] uppercase tracking-[0.18em] text-[#9aa79d]">
+          BioQuery / Research Workspace
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export default ResearchWorkspace
