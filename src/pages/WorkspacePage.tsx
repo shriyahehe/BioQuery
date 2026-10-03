@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, LogOut } from 'lucide-react'
 
 import LiteratureSearch from '../components/LiteratureSearch'
+import ResearchOverview from '../components/ResearchOverview'
 import ResearchWorkspace from '../components/ResearchWorkspace'
-import { getCurrentUser, signOut } from '../lib/auth'
 import SavedPapers from '../components/SavedPapers'
+
+import { getCurrentUser, signOut } from '../lib/auth'
+
 function WorkspacePage() {
   const [userName, setUserName] = useState('Researcher')
   const [loading, setLoading] = useState(true)
@@ -111,12 +114,17 @@ function WorkspacePage() {
         </div>
       </header>
 
-      {/* LITERATURE SEARCH — FIRST THING ON WORKSPACE */}
+      {/* LITERATURE SEARCH */}
       <div className="relative z-10">
         <LiteratureSearch />
       </div>
 
-      {/* RESEARCH PROJECTS — BELOW SEARCH */}
+      {/* RESEARCH OVERVIEW */}
+      <div className="relative z-0">
+        <ResearchOverview />
+      </div>
+
+      {/* RESEARCH PROJECTS */}
       <div className="relative z-0">
         <ResearchWorkspace />
 

@@ -217,6 +217,15 @@ export default function LiteratureSearch() {
   const [researchPlanError, setResearchPlanError] =
     useState('')
 
+  const [researchPlanSaving, setResearchPlanSaving] =
+    useState(false)
+
+  const [researchPlanSaved, setResearchPlanSaved] =
+    useState(false)
+
+  const [researchPlanSaveError, setResearchPlanSaveError] =
+    useState('')
+
   useEffect(() => {
     loadProjects()
   }, [])
@@ -267,6 +276,8 @@ export default function LiteratureSearch() {
     setResearchPlan(null)
     setResearchPlanLoading(false)
     setResearchPlanError('')
+    setResearchPlanSaved(false)
+    setResearchPlanSaveError('')
     setSaved(false)
     setSaveError('')
 
@@ -311,6 +322,8 @@ export default function LiteratureSearch() {
     setResearchPlan(null)
     setResearchPlanLoading(false)
     setResearchPlanError('')
+    setResearchPlanSaved(false)
+    setResearchPlanSaveError('')
     setSaved(false)
     setSaveError('')
     setLoadingDetails(true)
@@ -344,6 +357,8 @@ export default function LiteratureSearch() {
     setResearchPlan(null)
     setResearchPlanLoading(false)
     setResearchPlanError('')
+    setResearchPlanSaved(false)
+    setResearchPlanSaveError('')
     setSaved(false)
     setSaveError('')
   }
@@ -409,6 +424,8 @@ export default function LiteratureSearch() {
     setResearchPlanDirection(direction)
     setResearchPlan(null)
     setResearchPlanError('')
+    setResearchPlanSaved(false)
+    setResearchPlanSaveError('')
     setResearchPlanLoading(true)
 
     try {
@@ -458,6 +475,105 @@ export default function LiteratureSearch() {
       )
     } finally {
       setResearchPlanLoading(false)
+    }
+  }
+
+  async function handleSaveResearchPlan() {
+    if (!paperDetails || !researchPlan) {
+      return
+    }
+
+    if (!selectedProjectId) {
+      setResearchPlanSaveError(
+        'Please select a research project first.',
+      )
+      return
+    }
+
+    setResearchPlanSaving(true)
+    setResearchPlanSaveError('')
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+
+      if (!user) {
+        throw new Error(
+          'You must be signed in to save a research plan.',
+        )
+      }
+
+      const { data: existingPlan, error: existingPlanError } =
+        await supabase
+          .from('research_plans')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('project_id', selectedProjectId)
+          .eq('pmid', paperDetails.pmid)
+          .eq('research_direction', researchPlanDirection)
+          .maybeSingle()
+
+      if (existingPlanError) {
+        throw new Error(existingPlanError.message)
+      }
+
+      if (existingPlan) {
+        setResearchPlanSaved(true)
+        return
+      }
+
+      let savedPaperId: string | null = null
+
+      const { data: savedPaper, error: savedPaperError } =
+        await supabase
+          .from('saved_papers')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('project_id', selectedProjectId)
+          .eq('pmid', paperDetails.pmid)
+          .maybeSingle()
+
+      if (savedPaperError) {
+        throw new Error(savedPaperError.message)
+      }
+
+      savedPaperId = savedPaper?.id ?? null
+
+      const { error } = await supabase
+        .from('research_plans')
+        .insert({
+          user_id: user.id,
+          project_id: selectedProjectId,
+          paper_id: savedPaperId,
+          pmid: paperDetails.pmid,
+          paper_title: paperDetails.title,
+          research_direction: researchPlanDirection,
+          research_question: researchPlan.research_question,
+          hypothesis: researchPlan.hypothesis,
+          objectives: researchPlan.objectives,
+          data_requirements: researchPlan.data_requirements,
+          methodology: researchPlan.methodology,
+          bioinformatics_approach:
+            researchPlan.bioinformatics_approach,
+          expected_outcomes: researchPlan.expected_outcomes,
+          limitations: researchPlan.limitations,
+          next_steps: researchPlan.next_steps,
+        })
+
+      if (error) {
+        throw new Error(error.message)
+      }
+
+      setResearchPlanSaved(true)
+    } catch (err) {
+      setResearchPlanSaveError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to save research plan.',
+      )
+    } finally {
+      setResearchPlanSaving(false)
     }
   }
 
@@ -1254,6 +1370,72 @@ export default function LiteratureSearch() {
                     </div>
                   )}
 
+                  {researchPlan && (
+                    <div className="mt-6 border border-[#cbd8c7] bg-[#fbfcf8] p-5">
+                      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <Bookmark
+                              size={14}
+                              className="text-[#63745f]"
+                            />
+
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#647161]">
+                              Keep this research plan
+                            </p>
+                          </div>
+
+                          <p className="mt-1 text-xs leading-5 text-[#748074]">
+                            Save this plan to an active research project so you can return to it later.
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleSaveResearchPlan}
+                          disabled={
+                            researchPlanSaving ||
+                            researchPlanSaved ||
+                            !selectedProjectId
+                          }
+                          className="flex h-10 shrink-0 items-center justify-center gap-2 bg-[#294b2f] px-5 text-[10px] font-semibold uppercase tracking-[0.13em] text-white transition hover:bg-[#1f3c25] disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {researchPlanSaving ? (
+                            <>
+                              <Loader2
+                                size={13}
+                                className="animate-spin"
+                              />
+                              Saving plan
+                            </>
+                          ) : researchPlanSaved ? (
+                            <>
+                              <Check size={13} />
+                              Plan saved
+                            </>
+                          ) : (
+                            <>
+                              <Bookmark size={13} />
+                              Save Research Plan
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      {!selectedProjectId && (
+                        <p className="mt-3 text-xs text-[#8a7560]">
+                          Select a research project below to save this plan.
+                        </p>
+                      )}
+
+                      {researchPlanSaveError && (
+                        <p className="mt-3 text-xs text-[#9a5b50]">
+                          {researchPlanSaveError}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   {/* Save Section */}
                   <div className="mt-10 border-t border-[#d9dfd6] pt-7">
                     <div className="mb-4">
@@ -1269,8 +1451,8 @@ export default function LiteratureSearch() {
                       </div>
 
                       <p className="text-sm text-[#748074]">
-                        Add this paper to one of your
-                        active research projects.
+                        Add this paper to one of your active research projects.
+                        The selected project can also store generated research plans.
                       </p>
                     </div>
 
