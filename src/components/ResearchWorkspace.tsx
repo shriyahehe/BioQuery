@@ -558,7 +558,7 @@ function ResearchWorkspace() {
             Research workspace
           </p>
 
-          <h2 className="font-serif text-[44px] leading-[0.95] tracking-[-0.045em] text-[#17301c] md:text-[58px]">
+          <h2 className="font-serif text-[36px] leading-[0.95] tracking-[-0.045em] text-[#17301c] sm:text-[44px] md:text-[58px]">
             Your research,
             <br />
             organized.
@@ -572,9 +572,9 @@ function ResearchWorkspace() {
         </div>
 
         {/* Create project */}
-        <div className="grid gap-8 lg:grid-cols-[0.8fr_1.2fr]">
+        <div className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
 
-          <div className="rounded-[24px] border border-[#d6e0d1] bg-[#f5f7f0] p-6">
+          <div className="rounded-[24px] border border-[#d6e0d1] bg-[#f5f7f0] p-4 sm:p-6">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#17301c] text-[#f5f7f0]">
                 <FolderPlus size={17} />
@@ -715,7 +715,7 @@ function ResearchWorkspace() {
                           : 'border-[#d6e0d1] bg-[#f5f7f0]'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-4">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                         <button
                           type="button"
                           onClick={() => focusProject(project.id)}
@@ -753,7 +753,7 @@ function ResearchWorkspace() {
                           </p>
                         </button>
 
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
                           <button
                             type="button"
                             onClick={() => focusProject(project.id)}
@@ -835,7 +835,7 @@ function ResearchWorkspace() {
                                     </div>
                                   </div>
 
-                                  <div className="flex shrink-0 items-center gap-2">
+                                  <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -1006,7 +1006,7 @@ function ResearchWorkspace() {
                                       : 'border-[#cbd8c8] bg-[#fafbf7]'
                                   }`}
                                 >
-                                  <div className="flex items-start justify-between gap-4">
+                                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                                     <div className="min-w-0">
                                       <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#68806e]">
                                         Proposed direction
@@ -1149,7 +1149,7 @@ function ResearchWorkspace() {
                     key={project.id}
                     className="border border-[#d6e0d1] bg-[#f5f7f0] p-5"
                   >
-                    <div className="flex items-start justify-between gap-4">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0">
                         <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#9aa79d]">
                           Archived project
