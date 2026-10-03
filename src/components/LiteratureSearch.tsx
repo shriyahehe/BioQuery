@@ -176,6 +176,12 @@ function parseAnalysis(text: string): AnalysisSection[] {
 
 export default function LiteratureSearch() {
   const [query, setQuery] = useState('')
+
+  const [recentSearches, setRecentSearches] = useState<
+    string[]
+  >([])
+  const [loadingSearchHistory, setLoadingSearchHistory] =
+    useState(false)
   const [papers, setPapers] = useState<PubMedPaper[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -228,6 +234,7 @@ export default function LiteratureSearch() {
 
   useEffect(() => {
     loadProjects()
+    loadSearchHistory()
   }, [])
 
   async function loadProjects() {
@@ -256,6 +263,52 @@ export default function LiteratureSearch() {
     }
 
     setLoadingProjects(false)
+  }
+
+  async function loadSearchHistory() {
+    setLoadingSearchHistory(true)
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+
+      if (!user) {
+        setRecentSearches([])
+        return
+      }
+
+      const { data, error } = await supabase
+        .from('search_history')
+        .select('query, created_at')
+        .eq('user_id', user.id)
+        .eq('search_type', 'pubmed')
+        .order('created_at', {
+          ascending: false,
+        })
+        .limit(6)
+
+      if (error) {
+        throw new Error(error.message)
+      }
+
+      const uniqueQueries = Array.from(
+        new Set(
+          (data ?? []).map(
+            (item) => item.query,
+          ),
+        ),
+      )
+
+      setRecentSearches(uniqueQueries)
+    } catch (err) {
+      console.error(
+        'Unable to load search history:',
+        err,
+      )
+    } finally {
+      setLoadingSearchHistory(false)
+    }
   }
 
   async function handleSearch() {
@@ -299,6 +352,8 @@ export default function LiteratureSearch() {
             query: trimmedQuery,
             search_type: 'pubmed',
           })
+
+        await loadSearchHistory()
       }
     } catch (err) {
       setError(
@@ -724,6 +779,52 @@ export default function LiteratureSearch() {
           </button>
         </div>
       </div>
+
+      {/* Recent searches */}
+      {(loadingSearchHistory || recentSearches.length > 0) && (
+        <div className="mt-4">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#829087]">
+              Recent searches
+            </p>
+
+            {loadingSearchHistory && (
+              <Loader2
+                size={13}
+                className="animate-spin text-[#829087]"
+              />
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {recentSearches.map((recentQuery) => (
+              <button
+                key={recentQuery}
+                type="button"
+                onClick={() => {
+                  setQuery(recentQuery)
+
+                  requestAnimationFrame(() => {
+                    const input =
+                      document.querySelector<HTMLInputElement>(
+                        'input[placeholder="e.g. BRCA1, prostate cancer, CRISPR..."]',
+                      )
+
+                    input?.focus()
+                  })
+                }}
+                className="border border-[#d5ddd1] bg-[#f5f7f0] px-3 py-2 text-[11px] text-[#526358] transition hover:border-[#9eb39b] hover:bg-[#eef3e9] hover:text-[#19321d]"
+              >
+                {recentQuery}
+              </button>
+            ))}
+          </div>
+
+          <p className="mt-2 text-[10px] text-[#9aa79d]">
+            Click a search to reuse it, then press Search.
+          </p>
+        </div>
+      )}
 
       {/* Error */}
       {error && (
