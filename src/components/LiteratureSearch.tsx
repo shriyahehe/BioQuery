@@ -429,7 +429,7 @@ export default function LiteratureSearch() {
 
     try {
       const response = await fetch(
-        'http://localhost:5000/api/ai/analyze-paper',
+        `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/ai/analyze-paper`,
         {
           method: 'POST',
           headers: {
@@ -485,7 +485,7 @@ export default function LiteratureSearch() {
 
     try {
       const response = await fetch(
-        'http://localhost:5000/api/ai/research-plan',
+        `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/ai/research-plan`,
         {
           method: 'POST',
           headers: {
