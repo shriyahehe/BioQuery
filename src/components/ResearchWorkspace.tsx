@@ -5,6 +5,7 @@ import {
   ExternalLink,
   FolderPlus,
   Loader2,
+  ArrowRightLeft,
   Plus,
   RotateCcw,
 } from 'lucide-react'
@@ -64,6 +65,10 @@ function ResearchWorkspace() {
   const [focusedProjectId, setFocusedProjectId] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [updatingProjectId, setUpdatingProjectId] = useState('')
+
+  const [movingPaperId, setMovingPaperId] = useState('')
+  const [moveTargetProjectId, setMoveTargetProjectId] = useState('')
+  const [movingPaper, setMovingPaper] = useState(false)
 
   const [creating, setCreating] = useState(false)
 
@@ -426,6 +431,76 @@ function ResearchWorkspace() {
     )
   }
 
+  async function handleMovePaper(paperId: string) {
+    if (!moveTargetProjectId) {
+      setError('Please select a destination project.')
+      return
+    }
+
+    const paper = savedPapers.find((item) => item.id === paperId)
+
+    if (!paper) {
+      return
+    }
+
+    if (paper.project_id === moveTargetProjectId) {
+      setError('This paper is already in that project.')
+      return
+    }
+
+    setMovingPaper(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+
+      if (!user) {
+        throw new Error(
+          'You must be signed in to move saved papers.',
+        )
+      }
+
+      const { data, error: updateError } = await supabase
+        .from('saved_papers')
+        .update({
+          project_id: moveTargetProjectId,
+        })
+        .eq('id', paperId)
+        .eq('user_id', user.id)
+        .select(
+          'id, project_id, title, authors, journal, publication_year, pmid, url',
+        )
+        .single()
+
+      if (updateError) {
+        throw new Error(updateError.message)
+      }
+
+      setSavedPapers((current) =>
+        current.map((item) =>
+          item.id === paperId
+            ? (data as SavedPaper)
+            : item,
+        ),
+      )
+
+      setMovingPaperId('')
+      setMoveTargetProjectId('')
+      setSuccess('Paper moved to the selected project.')
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to move paper.',
+      )
+    } finally {
+      setMovingPaper(false)
+    }
+  }
+
   async function handleDeletePlan(planId: string) {
     const confirmed = window.confirm(
       'Delete this research plan? This cannot be undone.',
@@ -731,46 +806,140 @@ function ResearchWorkspace() {
                             {projectPapers.map((paper) => (
                               <div
                                 key={paper.id}
-                                className="flex items-center justify-between gap-4 rounded-xl border border-[#d6e0d1] bg-[#fafbf7] px-4 py-3"
+                                className="rounded-xl border border-[#d6e0d1] bg-[#fafbf7] px-4 py-3"
                               >
-                                <div className="min-w-0">
-                                  <p className="truncate text-[13px] font-medium text-[#17301c]">
-                                    {paper.title}
-                                  </p>
+                                <div className="flex items-center justify-between gap-4">
+                                  <div className="min-w-0">
+                                    <p className="truncate text-[13px] font-medium text-[#17301c]">
+                                      {paper.title}
+                                    </p>
 
-                                  <div className="mt-1 flex flex-wrap gap-2 text-[10px] uppercase tracking-[0.08em] text-[#829087]">
-                                    {paper.journal && (
-                                      <span>
-                                        {paper.journal}
-                                      </span>
-                                    )}
+                                    <div className="mt-1 flex flex-wrap gap-2 text-[10px] uppercase tracking-[0.08em] text-[#829087]">
+                                      {paper.journal && (
+                                        <span>
+                                          {paper.journal}
+                                        </span>
+                                      )}
 
-                                    {paper.publication_year && (
-                                      <span>
-                                        {paper.publication_year}
-                                      </span>
-                                    )}
+                                      {paper.publication_year && (
+                                        <span>
+                                          {paper.publication_year}
+                                        </span>
+                                      )}
 
-                                    {paper.pmid && (
-                                      <span>
-                                        PMID {paper.pmid}
-                                      </span>
+                                      {paper.pmid && (
+                                        <span>
+                                          PMID {paper.pmid}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex shrink-0 items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setMovingPaperId(
+                                          (current) =>
+                                            current === paper.id
+                                              ? ''
+                                              : paper.id,
+                                        )
+                                        setMoveTargetProjectId('')
+                                        setError('')
+                                      }}
+                                      className="flex h-9 items-center gap-1.5 rounded-full border border-[#cbd8c8] px-3 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#617066] transition hover:bg-[#eef3e9] hover:text-[#17301c]"
+                                    >
+                                      <ArrowRightLeft size={13} />
+                                      Move
+                                    </button>
+
+                                    {paper.url && (
+                                      <a
+                                        href={paper.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#cbd8c8] text-[#617066] transition hover:bg-[#eef3e9] hover:text-[#17301c]"
+                                        aria-label={`Open ${paper.title}`}
+                                      >
+                                        <ExternalLink
+                                          size={14}
+                                        />
+                                      </a>
                                     )}
                                   </div>
                                 </div>
 
-                                {paper.url && (
-                                  <a
-                                    href={paper.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#cbd8c8] text-[#617066] transition hover:bg-[#eef3e9] hover:text-[#17301c]"
-                                    aria-label={`Open ${paper.title}`}
-                                  >
-                                    <ExternalLink
-                                      size={14}
-                                    />
-                                  </a>
+                                {movingPaperId === paper.id && (
+                                  <div className="mt-3 border-t border-[#d6e0d1] pt-3">
+                                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                                      <select
+                                        value={moveTargetProjectId}
+                                        onChange={(event) =>
+                                          setMoveTargetProjectId(
+                                            event.target.value,
+                                          )
+                                        }
+                                        className="min-w-0 flex-1 rounded-lg border border-[#cbd8c8] bg-[#f5f7f0] px-3 py-2 text-[11px] text-[#17301c] outline-none focus:border-[#6f9276] focus:ring-2 focus:ring-[#dfe9db]"
+                                      >
+                                        <option value="">
+                                          Select destination project
+                                        </option>
+
+                                        {activeProjects
+                                          .filter(
+                                            (target) =>
+                                              target.id !== project.id,
+                                          )
+                                          .map((target) => (
+                                            <option
+                                              key={target.id}
+                                              value={target.id}
+                                            >
+                                              {target.name}
+                                            </option>
+                                          ))}
+                                      </select>
+
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleMovePaper(
+                                            paper.id,
+                                          )
+                                        }
+                                        disabled={
+                                          movingPaper ||
+                                          !moveTargetProjectId
+                                        }
+                                        className="rounded-full bg-[#17301c] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#f5f7f0] transition hover:bg-[#214a29] disabled:cursor-not-allowed disabled:opacity-50"
+                                      >
+                                        {movingPaper
+                                          ? 'Moving...'
+                                          : 'Move paper'}
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setMovingPaperId('')
+                                          setMoveTargetProjectId('')
+                                        }}
+                                        className="rounded-full border border-[#cbd8c8] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#617066] transition hover:bg-[#eef3e9] hover:text-[#17301c]"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
+
+                                    {activeProjects.filter(
+                                      (target) =>
+                                        target.id !== project.id,
+                                    ).length === 0 && (
+                                      <p className="mt-2 text-[11px] text-[#829087]">
+                                        Create another active project before moving this paper.
+                                      </p>
+                                    )}
+                                  </div>
                                 )}
                               </div>
                             ))}
