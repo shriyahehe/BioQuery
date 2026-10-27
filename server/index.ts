@@ -5,14 +5,14 @@ import dotenv from 'dotenv'
 dotenv.config()
 
 const app = express()
-const PORT = 5000
+const PORT = Number(process.env.PORT) || 5000
 
 app.use(cors())
 app.use(express.json())
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY
 
-const GEMINI_MODEL = 'gemini-3.5-flash'
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash'
 
 const GEMINI_URL =
   `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`
