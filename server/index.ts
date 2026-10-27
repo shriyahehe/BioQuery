@@ -17,6 +17,43 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash'
 const GEMINI_URL =
   `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`
 
+// Retry only temporary overload/server errors; never retry auth or quota failures.
+async function fetchGeminiWithRetry(
+  body: Record<string, unknown>,
+  maxAttempts = 3,
+): Promise<Response> {
+  const retryableStatuses = new Set([429, 500, 502, 503, 504])
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const response = await fetch(GEMINI_URL, {
+      method: 'POST',
+      signal: AbortSignal.timeout(15000),
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': GEMINI_API_KEY as string,
+      },
+      body: JSON.stringify(body),
+    })
+
+    if (response.ok || !retryableStatuses.has(response.status) || attempt === maxAttempts) {
+      return response
+    }
+
+    const retryAfterHeader = response.headers.get('retry-after')
+    const retryAfterSeconds = retryAfterHeader ? Number(retryAfterHeader) : NaN
+    const waitMs = Number.isFinite(retryAfterSeconds) && retryAfterSeconds >= 0
+      ? Math.min(retryAfterSeconds * 1000, 5000)
+      : attempt * 1000
+
+    // Consume the response body before retrying.
+    await response.text()
+    console.warn(`Gemini temporarily returned HTTP ${response.status}; retrying attempt ${attempt + 1}/${maxAttempts} in ${waitMs}ms.`)
+    await new Promise((resolve) => setTimeout(resolve, waitMs))
+  }
+
+  throw new Error('Gemini request failed after retries.')
+}
+
 // --------------------------------------------------
 // HEALTH CHECK
 // --------------------------------------------------
@@ -539,137 +576,51 @@ The plan should explain:
 Keep proposed methods realistic and directly connected to the paper and selected direction.
 `
 
-      const response = await fetch(
-        GEMINI_URL,
-        {
-          method: 'POST',
-          signal: AbortSignal.timeout(45000),
-          headers: {
-            'Content-Type':
-              'application/json',
-            'x-goog-api-key':
-              GEMINI_API_KEY,
-          },
-          body: JSON.stringify({
-            contents: [
+      const response = await fetchGeminiWithRetry({
+        contents: [
+          {
+            role: 'user',
+            parts: [
               {
-                role: 'user',
-                parts: [
-                  {
-                    text: prompt,
-                  },
-                ],
+                text: prompt,
               },
             ],
-
-            generationConfig: {
-              // Keep plan generation responsive and prevent oversized responses.
-              thinkingConfig: {
-                thinkingLevel: 'low',
-              },
-              maxOutputTokens: 1800,
-              responseMimeType:
-                'application/json',
-
-              responseJsonSchema: {
-                type: 'object',
-
-                properties: {
-                  research_question: {
-                    type: 'string',
-                    description:
-                      'The main research question proposed for this study.',
-                  },
-
-                  hypothesis: {
-                    type: 'string',
-                    description:
-                      'A testable hypothesis for the proposed study.',
-                  },
-
-                  objectives: {
-                    type: 'array',
-                    items: {
-                      type: 'string',
-                    },
-                    description:
-                      'Two to four concrete research objectives.',
-                  },
-
-                  data_requirements: {
-                    type: 'array',
-                    items: {
-                      type: 'string',
-                    },
-                    description:
-                      'Datasets, samples, clinical information, genomic data, or other information that would be needed.',
-                  },
-
-                  methodology: {
-                    type: 'array',
-                    items: {
-                      type: 'string',
-                    },
-                    description:
-                      'Step-by-step proposed methodology.',
-                  },
-
-                  bioinformatics_approach: {
-                    type: 'array',
-                    items: {
-                      type: 'string',
-                    },
-                    description:
-                      'Relevant computational or bioinformatics analyses.',
-                  },
-
-                  expected_outcomes: {
-                    type: 'array',
-                    items: {
-                      type: 'string',
-                    },
-                    description:
-                      'Potential outcomes or measurements, clearly framed as expected possibilities.',
-                  },
-
-                  limitations: {
-                    type: 'array',
-                    items: {
-                      type: 'string',
-                    },
-                    description:
-                      'Potential limitations, biases, or practical challenges.',
-                  },
-
-                  next_steps: {
-                    type: 'array',
-                    items: {
-                      type: 'string',
-                    },
-                    description:
-                      'Concrete actions the researcher could take next.',
-                  },
-                },
-
-                required: [
-                  'research_question',
-                  'hypothesis',
-                  'objectives',
-                  'data_requirements',
-                  'methodology',
-                  'bioinformatics_approach',
-                  'expected_outcomes',
-                  'limitations',
-                  'next_steps',
-                ],
-
-                additionalProperties:
-                  false,
-              },
+          },
+        ],
+        generationConfig: {
+          thinkingConfig: {
+            thinkingLevel: 'low',
+          },
+          maxOutputTokens: 1800,
+          responseMimeType: 'application/json',
+          responseJsonSchema: {
+            type: 'object',
+            properties: {
+              research_question: { type: 'string', description: 'The main research question proposed for this study.' },
+              hypothesis: { type: 'string', description: 'A testable hypothesis for the proposed study.' },
+              objectives: { type: 'array', items: { type: 'string' }, description: 'Two to four concrete research objectives.' },
+              data_requirements: { type: 'array', items: { type: 'string' }, description: 'Datasets, samples, clinical information, genomic data, or other information that would be needed.' },
+              methodology: { type: 'array', items: { type: 'string' }, description: 'Step-by-step proposed methodology.' },
+              bioinformatics_approach: { type: 'array', items: { type: 'string' }, description: 'Relevant computational or bioinformatics analyses.' },
+              expected_outcomes: { type: 'array', items: { type: 'string' }, description: 'Potential outcomes or measurements, clearly framed as expected possibilities.' },
+              limitations: { type: 'array', items: { type: 'string' }, description: 'Potential limitations, biases, or practical challenges.' },
+              next_steps: { type: 'array', items: { type: 'string' }, description: 'Concrete actions the researcher could take next.' },
             },
-          }),
+            required: [
+              'research_question',
+              'hypothesis',
+              'objectives',
+              'data_requirements',
+              'methodology',
+              'bioinformatics_approach',
+              'expected_outcomes',
+              'limitations',
+              'next_steps',
+            ],
+            additionalProperties: false,
+          },
         },
-      )
+      })
 
       const data =
         await response.json()
