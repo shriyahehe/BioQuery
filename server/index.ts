@@ -543,6 +543,7 @@ Keep proposed methods realistic and directly connected to the paper and selected
         GEMINI_URL,
         {
           method: 'POST',
+          signal: AbortSignal.timeout(45000),
           headers: {
             'Content-Type':
               'application/json',
@@ -562,10 +563,11 @@ Keep proposed methods realistic and directly connected to the paper and selected
             ],
 
             generationConfig: {
+              // Keep plan generation responsive and prevent oversized responses.
               thinkingConfig: {
                 thinkingLevel: 'low',
               },
-
+              maxOutputTokens: 1800,
               responseMimeType:
                 'application/json',
 
