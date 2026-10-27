@@ -658,6 +658,27 @@ export default function LiteratureSearch() {
         )
       }
 
+      // Avoid adding the same PubMed paper to the same project twice.
+      // limit(1) keeps the lookup safe even if duplicates already exist.
+      const { data: existingPaper, error: lookupError } =
+        await supabase
+          .from('saved_papers')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('project_id', selectedProjectId)
+          .eq('pmid', paperDetails.pmid)
+          .limit(1)
+          .maybeSingle()
+
+      if (lookupError) {
+        throw new Error(lookupError.message)
+      }
+
+      if (existingPaper) {
+        setSaved(true)
+        return
+      }
+
       const { error } = await supabase
         .from('saved_papers')
         .insert({
