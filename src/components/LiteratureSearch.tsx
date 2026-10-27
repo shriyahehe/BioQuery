@@ -488,6 +488,7 @@ export default function LiteratureSearch() {
         `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/ai/research-plan`,
         {
           method: 'POST',
+          signal: AbortSignal.timeout(60000),
           headers: {
             'Content-Type': 'application/json',
           },
@@ -523,10 +524,16 @@ export default function LiteratureSearch() {
 
       setResearchPlan(data.researchPlan)
     } catch (err) {
+      const timedOut =
+        err instanceof DOMException &&
+        (err.name === 'TimeoutError' || err.name === 'AbortError')
+
       setResearchPlanError(
-        err instanceof Error
-          ? err.message
-          : 'Research plan generation failed.',
+        timedOut
+          ? 'Research plan generation timed out. Please try again; the request did not finish within 60 seconds.'
+          : err instanceof Error
+            ? err.message
+            : 'Research plan generation failed.',
       )
     } finally {
       setResearchPlanLoading(false)
