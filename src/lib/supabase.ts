@@ -14,4 +14,14 @@ if (!supabasePublishableKey) {
 export const supabase = createClient(
   supabaseUrl,
   supabasePublishableKey,
+  {
+    auth: {
+      // Keep the browser session across reloads and restore it automatically.
+      persistSession: true,
+      // Refresh access tokens while the user remains active.
+      autoRefreshToken: true,
+      // Process auth redirects such as email confirmation links.
+      detectSessionInUrl: true,
+    },
+  },
 )
