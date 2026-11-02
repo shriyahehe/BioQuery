@@ -59,3 +59,10 @@ After deployment, check:
 FastAPI's interactive documentation is available at `/docs`.
 
 The previous Express implementation is retained temporarily for rollback. Do not remove it or its deployment dependencies until the Python service has passed production verification and the rollback window is no longer needed.
+
+## Resilience protections
+
+- PubMed search results are cached for 5 minutes and paper details for 30 minutes. The cache is bounded to 256 entries and lives in the running process; it clears on restart and is not shared across multiple instances.
+- PubMed requests use explicit connection/response timeouts and retry transient network failures and HTTP 429/5xx responses up to three attempts.
+- AI endpoints are limited to 8 requests per client IP per 60-second window. A 429 response includes a `Retry-After` header.
+- The AI limiter is in-memory and per instance. Before scaling to multiple backend instances, move rate-limit state to Redis or enforce limits at a shared API gateway. For a public production launch, consider an authenticated-user quota and abuse monitoring as well.
