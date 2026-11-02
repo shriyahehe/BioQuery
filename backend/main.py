@@ -1,0 +1,398 @@
+import asyncio
+import logging
+import os
+import re
+import xml.etree.ElementTree as ET
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+load_dotenv()
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("bioquery")
+
+app = FastAPI(title="BioQuery API", version="1.0.0")
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:
+    message = exc.detail if isinstance(exc.detail, str) else "Request validation failed."
+    return JSONResponse(status_code=exc.status_code, content={"error": message})
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.6-flash")
+RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
+PUBMED_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
+
+
+class PaperRequest(BaseModel):
+    title: str
+    abstract: str
+    authors: str | None = None
+    journal: str | None = None
+    publication_year: str | None = None
+
+
+class ResearchPlanRequest(PaperRequest):
+    direction: str
+
+
+async def pubmed_get(endpoint: str, params: dict[str, str]) -> httpx.Response:
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            response = await client.get(f"{PUBMED_BASE}/{endpoint}", params=params)
+            response.raise_for_status()
+            return response
+    except httpx.HTTPError as exc:
+        logger.exception("PubMed request failed")
+        raise HTTPException(status_code=502, detail="PubMed request failed. Please try again.") from exc
+
+
+async def gemini_request(
+    payload: dict[str, Any],
+    model: str,
+    attempts: int = 3,
+) -> httpx.Response:
+    if not GEMINI_API_KEY:
+        raise HTTPException(status_code=500, detail="GEMINI_API_KEY is missing from the server environment.")
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    headers = {"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY}
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        for attempt in range(1, attempts + 1):
+            try:
+                response = await client.post(url, headers=headers, json=payload)
+            except (httpx.TimeoutException, httpx.NetworkError):
+                if attempt == attempts:
+                    raise
+                wait_seconds = attempt
+                logger.warning("Gemini model %s network/timeout failure; retrying attempt %s/%s in %ss",
+                               model, attempt + 1, attempts, wait_seconds)
+                await asyncio.sleep(wait_seconds)
+                continue
+
+            if response.is_success or response.status_code not in RETRYABLE_STATUSES or attempt == attempts:
+                return response
+
+            retry_after = response.headers.get("retry-after")
+            try:
+                wait_seconds = min(max(float(retry_after), 0), 5) if retry_after else attempt
+            except ValueError:
+                wait_seconds = attempt
+
+            logger.warning("Gemini model %s returned HTTP %s; retrying attempt %s/%s in %ss",
+                           model, response.status_code, attempt + 1, attempts, wait_seconds)
+            await asyncio.sleep(wait_seconds)
+
+    raise RuntimeError(f"Gemini model {model} failed after retries.")
+
+
+async def gemini_with_fallback(payload: dict[str, Any]) -> httpx.Response:
+    try:
+        primary = await gemini_request(payload, GEMINI_MODEL)
+        if primary.is_success or primary.status_code not in RETRYABLE_STATUSES:
+            return primary
+        logger.warning("Primary Gemini model %s remains unavailable (HTTP %s); switching to %s",
+                       GEMINI_MODEL, primary.status_code, GEMINI_FALLBACK_MODEL)
+    except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPError) as exc:
+        logger.warning("Primary Gemini model %s failed; switching to %s: %s",
+                       GEMINI_MODEL, GEMINI_FALLBACK_MODEL, exc)
+
+    return await gemini_request(payload, GEMINI_FALLBACK_MODEL)
+
+
+def gemini_error(response: httpx.Response, fallback_message: str) -> HTTPException:
+    try:
+        data = response.json()
+        message = data.get("error", {}).get("message", fallback_message)
+    except ValueError:
+        message = fallback_message
+    logger.error("Gemini API error (%s): %s", response.status_code, message)
+    return HTTPException(status_code=response.status_code, detail=message)
+
+
+def extract_gemini_text(data: dict[str, Any]) -> str:
+    parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+    return "\n".join(part.get("text", "") for part in parts if part.get("text")).strip()
+
+
+@app.get("/api/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok", "service": "BioQuery API"}
+
+
+@app.get("/api/pubmed/search")
+async def search_pubmed(q: str = Query(default="", min_length=1)) -> dict[str, Any]:
+    query = q.strip()
+    if not query:
+        raise HTTPException(status_code=400, detail="Search query is required.")
+
+    search_response = await pubmed_get("esearch.fcgi", {
+        "db": "pubmed", "term": query, "retmode": "json", "retmax": "10",
+    })
+    ids = search_response.json().get("esearchresult", {}).get("idlist", [])
+    if not ids:
+        return {"count": 0, "papers": []}
+
+    summary_response = await pubmed_get("esummary.fcgi", {
+        "db": "pubmed", "id": ",".join(ids), "retmode": "json",
+    })
+    summary = summary_response.json().get("result", {})
+    papers = []
+
+    for pmid in ids:
+        item = summary.get(pmid, {})
+        authors = ", ".join(
+            author.get("name", "") for author in item.get("authors", []) if author.get("name")
+        ) or None
+        pubdate = item.get("pubdate")
+        papers.append({
+            "pmid": pmid,
+            "title": item.get("title") or "Untitled paper",
+            "authors": authors,
+            "journal": item.get("fulljournalname") or item.get("source"),
+            "publication_year": str(pubdate)[:4] if pubdate else None,
+            "url": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
+        })
+
+    return {"count": len(papers), "papers": papers}
+
+
+@app.get("/api/pubmed/paper/{pmid}")
+async def get_pubmed_paper(pmid: str) -> dict[str, Any]:
+    pmid = pmid.strip()
+    if not pmid or not pmid.isdigit():
+        raise HTTPException(status_code=400, detail="A valid PMID is required.")
+
+    response = await pubmed_get("efetch.fcgi", {
+        "db": "pubmed", "id": pmid, "retmode": "xml",
+    })
+    try:
+        root = ET.fromstring(response.text)
+    except ET.ParseError as exc:
+        raise HTTPException(status_code=502, detail="PubMed returned an unreadable paper record.") from exc
+
+    def first_text(path: str) -> str | None:
+        element = root.find(path)
+        if element is None:
+            return None
+        value = " ".join("".join(element.itertext()).split())
+        return value or None
+
+    title = first_text(".//ArticleTitle") or "Untitled paper"
+    abstract_sections = root.findall(".//Abstract/AbstractText")
+    abstract = "\n\n".join(
+        " ".join("".join(section.itertext()).split())
+        for section in abstract_sections
+        if "".join(section.itertext()).strip()
+    ) or None
+
+    author_names = []
+    for author in root.findall(".//AuthorList/Author"):
+        last_name = author.findtext("LastName")
+        initials = author.findtext("Initials")
+        if last_name:
+            author_names.append(f"{last_name} {initials}".strip() if initials else last_name)
+    authors = ", ".join(author_names) or None
+
+    journal = first_text(".//Journal/Title")
+    pub_date_element = root.find(".//PubDate")
+    publication_date = (
+        " ".join("".join(pub_date_element.itertext()).split())
+        if pub_date_element is not None else ""
+    )
+    year_match = re.search(r"\b(?:19|20)\d{2}\b", publication_date)
+    publication_year = year_match.group(0) if year_match else None
+
+    return {
+        "pmid": pmid,
+        "title": title,
+        "abstract": abstract,
+        "authors": authors,
+        "journal": journal,
+        "publication_year": publication_year,
+        "url": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
+    }
+
+
+@app.post("/api/ai/analyze-paper")
+async def analyze_paper(paper: PaperRequest) -> dict[str, str]:
+    prompt = f"""
+You are BioQuery, a biomedical research analysis assistant.
+
+Analyze the following scientific paper using ONLY the information provided.
+
+Paper title:
+{paper.title}
+
+Authors:
+{paper.authors or 'Not available'}
+
+Journal:
+{paper.journal or 'Not available'}
+
+Publication year:
+{paper.publication_year or 'Not available'}
+
+Abstract:
+{paper.abstract}
+
+Return a concise but scientifically useful analysis with exactly these sections:
+
+RESEARCH QUESTION
+KEY FINDINGS
+METHODS
+LIMITATIONS
+RESEARCH GAP
+WHY IT MATTERS
+RESEARCH DIRECTIONS
+
+For RESEARCH DIRECTIONS:
+- Suggest 2 to 4 concrete possible next-step research directions.
+- Base them on findings, limitations, and gaps actually supported by the paper.
+- Possible directions can involve experiments, datasets, computational or bioinformatics analyses, or biological questions.
+- Do not invent results or claim that a proposed study has already been performed.
+- Clearly frame directions as proposed future work.
+
+Use clear scientific language appropriate for a university biomedical/bioinformatics student.
+Avoid unnecessary jargon.
+Do not use LaTeX formatting.
+"""
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {"thinkingConfig": {"thinkingLevel": "low"}},
+    }
+
+    try:
+        response = await gemini_with_fallback(payload)
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        logger.exception("Both Gemini models failed for paper analysis")
+        raise HTTPException(status_code=503, detail="Both AI models are temporarily unavailable. Please try again shortly.") from exc
+
+    if not response.is_success:
+        raise gemini_error(response, "Gemini analysis failed.")
+
+    analysis = extract_gemini_text(response.json())
+    if not analysis:
+        raise HTTPException(status_code=502, detail="Gemini returned an empty analysis.")
+    return {"analysis": analysis}
+
+
+RESEARCH_PLAN_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "research_question": {"type": "string", "description": "The main research question proposed for this study."},
+        "hypothesis": {"type": "string", "description": "A testable hypothesis for the proposed study."},
+        "objectives": {"type": "array", "items": {"type": "string"}, "description": "Two to four concrete research objectives."},
+        "data_requirements": {"type": "array", "items": {"type": "string"}, "description": "Datasets, samples, clinical information, genomic data, or other information that would be needed."},
+        "methodology": {"type": "array", "items": {"type": "string"}, "description": "Step-by-step proposed methodology."},
+        "bioinformatics_approach": {"type": "array", "items": {"type": "string"}, "description": "Relevant computational or bioinformatics analyses."},
+        "expected_outcomes": {"type": "array", "items": {"type": "string"}, "description": "Potential outcomes or measurements, clearly framed as expected possibilities."},
+        "limitations": {"type": "array", "items": {"type": "string"}, "description": "Potential limitations, biases, or practical challenges."},
+        "next_steps": {"type": "array", "items": {"type": "string"}, "description": "Concrete actions the researcher could take next."},
+    },
+    "required": [
+        "research_question", "hypothesis", "objectives", "data_requirements",
+        "methodology", "bioinformatics_approach", "expected_outcomes",
+        "limitations", "next_steps",
+    ],
+    "additionalProperties": False,
+}
+
+
+@app.post("/api/ai/research-plan")
+async def generate_research_plan(request: ResearchPlanRequest) -> dict[str, Any]:
+    prompt = f"""
+You are BioQuery, a biomedical research planning assistant.
+
+The user has read the scientific paper below and wants to explore ONE possible research direction.
+
+IMPORTANT:
+Create a realistic proposed research plan.
+Do NOT pretend the proposed work has already been performed.
+Do NOT invent findings.
+Clearly distinguish known information from proposed work.
+
+PAPER
+
+Title:
+{request.title}
+
+Authors:
+{request.authors or 'Not available'}
+
+Journal:
+{request.journal or 'Not available'}
+
+Publication year:
+{request.publication_year or 'Not available'}
+
+Abstract:
+{request.abstract}
+
+SELECTED RESEARCH DIRECTION:
+{request.direction}
+
+Create a concise but useful research plan for a university-level biomedical or bioinformatics researcher.
+
+The plan should explain:
+- what question could be investigated
+- what hypothesis could be tested
+- what the main objectives would be
+- what data would be needed
+- how the study could be performed
+- what computational or bioinformatics analyses could be appropriate
+- what outcomes might be measured
+- what limitations should be considered
+- what the next practical steps would be
+
+Keep proposed methods realistic and directly connected to the paper and selected direction.
+"""
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "thinkingConfig": {"thinkingLevel": "low"},
+            "maxOutputTokens": 1800,
+            "responseMimeType": "application/json",
+            "responseJsonSchema": RESEARCH_PLAN_SCHEMA,
+        },
+    }
+
+    try:
+        response = await gemini_with_fallback(payload)
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        logger.exception("Both Gemini models failed for research-plan generation")
+        raise HTTPException(status_code=503, detail="Both AI models are temporarily unavailable. Please try again shortly.") from exc
+
+    if not response.is_success:
+        raise gemini_error(response, "Research plan generation failed.")
+
+    raw_text = extract_gemini_text(response.json())
+    if not raw_text:
+        raise HTTPException(status_code=502, detail="Gemini returned an empty research plan.")
+
+    import json
+    try:
+        research_plan = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        logger.error("Gemini returned invalid research-plan JSON: %s", raw_text)
+        raise HTTPException(status_code=502, detail="Gemini returned an invalid research plan.") from exc
+
+    return {"researchPlan": research_plan}
