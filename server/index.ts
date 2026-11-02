@@ -13,29 +13,31 @@ app.use(express.json())
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash'
+const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.6-flash'
 
-const GEMINI_URL =
-  `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`
+const RETRYABLE_GEMINI_STATUSES = new Set([429, 500, 502, 503, 504])
 
-// Retry only temporary overload/server errors; never retry auth or quota failures.
+// Retry temporary overload/server errors against one model.
 async function fetchGeminiWithRetry(
   body: Record<string, unknown>,
+  model: string,
   maxAttempts = 3,
 ): Promise<Response> {
-  const retryableStatuses = new Set([429, 500, 502, 503, 504])
-
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const response = await fetch(GEMINI_URL, {
-      method: 'POST',
-      signal: AbortSignal.timeout(15000),
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': GEMINI_API_KEY as string,
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: 'POST',
+        signal: AbortSignal.timeout(15000),
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': GEMINI_API_KEY as string,
+        },
+        body: JSON.stringify(body),
       },
-      body: JSON.stringify(body),
-    })
+    )
 
-    if (response.ok || !retryableStatuses.has(response.status) || attempt === maxAttempts) {
+    if (response.ok || !RETRYABLE_GEMINI_STATUSES.has(response.status) || attempt === maxAttempts) {
       return response
     }
 
@@ -45,13 +47,39 @@ async function fetchGeminiWithRetry(
       ? Math.min(retryAfterSeconds * 1000, 5000)
       : attempt * 1000
 
-    // Consume the response body before retrying.
     await response.text()
-    console.warn(`Gemini temporarily returned HTTP ${response.status}; retrying attempt ${attempt + 1}/${maxAttempts} in ${waitMs}ms.`)
+    console.warn(`Gemini model ${model} returned HTTP ${response.status}; retrying attempt ${attempt + 1}/${maxAttempts} in ${waitMs}ms.`)
     await new Promise((resolve) => setTimeout(resolve, waitMs))
   }
 
-  throw new Error('Gemini request failed after retries.')
+  throw new Error(`Gemini model ${model} failed after retries.`)
+}
+
+// Try the fallback model if the primary is overloaded or temporarily unavailable.
+async function fetchGeminiWithFallback(
+  body: Record<string, unknown>,
+): Promise<Response> {
+  let primaryResponse: Response | undefined
+
+  try {
+    primaryResponse = await fetchGeminiWithRetry(body, GEMINI_MODEL)
+  } catch (error) {
+    console.warn(`Primary Gemini model ${GEMINI_MODEL} failed; switching to ${GEMINI_FALLBACK_MODEL}.`, error)
+  }
+
+  if (primaryResponse?.ok) {
+    return primaryResponse
+  }
+
+  if (primaryResponse && !RETRYABLE_GEMINI_STATUSES.has(primaryResponse.status)) {
+    return primaryResponse
+  }
+
+  if (primaryResponse) {
+    console.warn(`Primary Gemini model ${GEMINI_MODEL} remained unavailable after retries; switching to ${GEMINI_FALLBACK_MODEL}.`)
+  }
+
+  return fetchGeminiWithRetry(body, GEMINI_FALLBACK_MODEL)
 }
 
 // --------------------------------------------------
@@ -414,35 +442,23 @@ Avoid unnecessary jargon.
 Do not use LaTeX formatting.
 `
 
-      const response = await fetch(
-        GEMINI_URL,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type':
-              'application/json',
-            'x-goog-api-key':
-              GEMINI_API_KEY,
-          },
-          body: JSON.stringify({
-            contents: [
+      const response = await fetchGeminiWithFallback({
+        contents: [
+          {
+            role: 'user',
+            parts: [
               {
-                role: 'user',
-                parts: [
-                  {
-                    text: prompt,
-                  },
-                ],
+                text: prompt,
               },
             ],
-            generationConfig: {
-              thinkingConfig: {
-                thinkingLevel: 'low',
-              },
-            },
-          }),
+          },
+        ],
+        generationConfig: {
+          thinkingConfig: {
+            thinkingLevel: 'low',
+          },
         },
-      )
+      })
 
       const data =
         await response.json()
@@ -576,7 +592,7 @@ The plan should explain:
 Keep proposed methods realistic and directly connected to the paper and selected direction.
 `
 
-      const response = await fetchGeminiWithRetry({
+      const response = await fetchGeminiWithFallback({
         contents: [
           {
             role: 'user',
