@@ -1,14 +1,17 @@
 import asyncio
+import copy
 import logging
 import os
 import re
+import time
+from collections import OrderedDict, defaultdict, deque
 import xml.etree.ElementTree as ET
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -40,6 +43,60 @@ GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.6-flash")
 RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
 PUBMED_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 
+# Small per-process cache: useful on the single-instance Render deployment.
+# It is intentionally bounded so a free instance cannot grow without limit.
+CACHE_MAX_ITEMS = 256
+PUBMED_SEARCH_TTL_SECONDS = 300
+PUBMED_PAPER_TTL_SECONDS = 1800
+response_cache: OrderedDict[str, tuple[float, Any]] = OrderedDict()
+
+
+def cache_get(key: str) -> Any | None:
+    cached = response_cache.get(key)
+    if cached is None:
+        return None
+    expires_at, value = cached
+    if expires_at <= time.monotonic():
+        response_cache.pop(key, None)
+        return None
+    response_cache.move_to_end(key)
+    return copy.deepcopy(value)
+
+
+def cache_set(key: str, value: Any, ttl_seconds: int) -> None:
+    response_cache[key] = (time.monotonic() + ttl_seconds, copy.deepcopy(value))
+    response_cache.move_to_end(key)
+    while len(response_cache) > CACHE_MAX_ITEMS:
+        response_cache.popitem(last=False)
+
+
+# Lightweight per-process AI rate limit. For multi-instance deployments, move
+# this state to Redis or an API gateway so limits are shared across instances.
+AI_RATE_LIMIT_REQUESTS = 8
+AI_RATE_LIMIT_WINDOW_SECONDS = 60
+ai_request_times: dict[str, deque[float]] = defaultdict(deque)
+ai_rate_limit_lock = asyncio.Lock()
+
+
+async def limit_ai_requests(request: Request) -> None:
+    forwarded_for = request.headers.get("x-forwarded-for", "")
+    client_ip = forwarded_for.split(",")[0].strip() if forwarded_for else (
+        request.client.host if request.client else "unknown"
+    )
+    now = time.monotonic()
+    async with ai_rate_limit_lock:
+        timestamps = ai_request_times[client_ip]
+        while timestamps and now - timestamps[0] >= AI_RATE_LIMIT_WINDOW_SECONDS:
+            timestamps.popleft()
+        if len(timestamps) >= AI_RATE_LIMIT_REQUESTS:
+            retry_after = max(1, int(AI_RATE_LIMIT_WINDOW_SECONDS - (now - timestamps[0])))
+            raise HTTPException(
+                status_code=429,
+                detail=f"AI request limit reached. Try again in about {retry_after} seconds.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        timestamps.append(now)
+
 
 class PaperRequest(BaseModel):
     title: str
@@ -53,15 +110,33 @@ class ResearchPlanRequest(PaperRequest):
     direction: str
 
 
-async def pubmed_get(endpoint: str, params: dict[str, str]) -> httpx.Response:
-    try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            response = await client.get(f"{PUBMED_BASE}/{endpoint}", params=params)
-            response.raise_for_status()
-            return response
-    except httpx.HTTPError as exc:
-        logger.exception("PubMed request failed")
-        raise HTTPException(status_code=502, detail="PubMed request failed. Please try again.") from exc
+async def pubmed_get(endpoint: str, params: dict[str, str], attempts: int = 3) -> httpx.Response:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
+        for attempt in range(1, attempts + 1):
+            try:
+                response = await client.get(f"{PUBMED_BASE}/{endpoint}", params=params)
+                if response.status_code not in RETRYABLE_STATUSES or attempt == attempts:
+                    response.raise_for_status()
+                    return response
+
+                retry_after = response.headers.get("retry-after")
+                try:
+                    delay = min(max(float(retry_after), 0), 4) if retry_after else attempt
+                except ValueError:
+                    delay = attempt
+                logger.warning("PubMed returned HTTP %s; retrying attempt %s/%s in %ss",
+                               response.status_code, attempt + 1, attempts, delay)
+                await asyncio.sleep(delay)
+            except (httpx.TimeoutException, httpx.NetworkError) as exc:
+                if attempt == attempts:
+                    logger.exception("PubMed request failed after retries")
+                    raise HTTPException(status_code=502, detail="PubMed is temporarily unavailable. Please try again.") from exc
+                await asyncio.sleep(attempt)
+            except httpx.HTTPStatusError as exc:
+                logger.exception("PubMed request failed")
+                raise HTTPException(status_code=502, detail="PubMed request failed. Please try again.") from exc
+
+    raise HTTPException(status_code=502, detail="PubMed request failed. Please try again.")
 
 
 async def gemini_request(
@@ -141,6 +216,10 @@ async def health() -> dict[str, str]:
 @app.get("/api/pubmed/search")
 async def search_pubmed(q: str = Query(default="", min_length=1)) -> dict[str, Any]:
     query = q.strip()
+    cache_key = f"pubmed-search:{query.casefold()}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
     if not query:
         raise HTTPException(status_code=400, detail="Search query is required.")
 
@@ -149,7 +228,9 @@ async def search_pubmed(q: str = Query(default="", min_length=1)) -> dict[str, A
     })
     ids = search_response.json().get("esearchresult", {}).get("idlist", [])
     if not ids:
-        return {"count": 0, "papers": []}
+        empty_result = {"count": 0, "papers": []}
+        cache_set(cache_key, empty_result, PUBMED_SEARCH_TTL_SECONDS)
+        return empty_result
 
     summary_response = await pubmed_get("esummary.fcgi", {
         "db": "pubmed", "id": ",".join(ids), "retmode": "json",
@@ -172,12 +253,18 @@ async def search_pubmed(q: str = Query(default="", min_length=1)) -> dict[str, A
             "url": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
         })
 
-    return {"count": len(papers), "papers": papers}
+    result = {"count": len(papers), "papers": papers}
+    cache_set(cache_key, result, PUBMED_SEARCH_TTL_SECONDS)
+    return result
 
 
 @app.get("/api/pubmed/paper/{pmid}")
 async def get_pubmed_paper(pmid: str) -> dict[str, Any]:
     pmid = pmid.strip()
+    cache_key = f"pubmed-paper:{pmid}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
     if not pmid or not pmid.isdigit():
         raise HTTPException(status_code=400, detail="A valid PMID is required.")
 
@@ -221,7 +308,7 @@ async def get_pubmed_paper(pmid: str) -> dict[str, Any]:
     year_match = re.search(r"\b(?:19|20)\d{2}\b", publication_date)
     publication_year = year_match.group(0) if year_match else None
 
-    return {
+    result = {
         "pmid": pmid,
         "title": title,
         "abstract": abstract,
@@ -230,10 +317,12 @@ async def get_pubmed_paper(pmid: str) -> dict[str, Any]:
         "publication_year": publication_year,
         "url": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
     }
+    cache_set(cache_key, result, PUBMED_PAPER_TTL_SECONDS)
+    return result
 
 
 @app.post("/api/ai/analyze-paper")
-async def analyze_paper(paper: PaperRequest) -> dict[str, str]:
+async def analyze_paper(paper: PaperRequest, _rate_limit: None = Depends(limit_ai_requests)) -> dict[str, str]:
     prompt = f"""
 You are BioQuery, a biomedical research analysis assistant.
 
@@ -318,7 +407,7 @@ RESEARCH_PLAN_SCHEMA = {
 
 
 @app.post("/api/ai/research-plan")
-async def generate_research_plan(request: ResearchPlanRequest) -> dict[str, Any]:
+async def generate_research_plan(request: ResearchPlanRequest, _rate_limit: None = Depends(limit_ai_requests)) -> dict[str, Any]:
     prompt = f"""
 You are BioQuery, a biomedical research planning assistant.
 
