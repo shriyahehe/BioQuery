@@ -26,7 +26,7 @@ app = FastAPI(title="BioQuery API", version="1.0.0")
 @app.exception_handler(HTTPException)
 async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:
     message = exc.detail if isinstance(exc.detail, str) else "Request validation failed."
-    return JSONResponse(status_code=exc.status_code, content={"error": message})
+    return JSONResponse(status_code=exc.status_code, content={"error": message}, headers=exc.headers)
 
 
 app.add_middleware(
