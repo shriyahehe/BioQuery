@@ -17,6 +17,7 @@ import type {
 } from '../lib/pubmed'
 
 import { supabase } from '../lib/supabase'
+import PaperEvidencePanel from './PaperEvidencePanel'
 
 type Project = {
   id: string
@@ -1043,7 +1044,12 @@ export default function LiteratureSearch() {
                     </p>
                   </div>
 
-                  {/* AI Analysis */}
+                  <PaperEvidencePanel
+                    pmid={paperDetails.pmid}
+                    title={paperDetails.title}
+                  />
+
+                  {/* Existing abstract-based AI Analysis */}
                   <div className="mt-10 border-t border-[#d9dfd6] pt-7">
                     <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
                       <div>
