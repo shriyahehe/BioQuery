@@ -157,7 +157,7 @@ export default function PaperEvidencePanel({ pmid, title }: Props) {
               <span className="text-[10px] text-[#899487]">Stable source locators</span>
             </div>
             {visiblePassages.map((passage) => (
-              <article key={passage.passage_id} className="border-l-2 border-[#9aaf94] bg-white px-4 py-3">
+              <article id={`evidence-${passage.passage_id}`} key={passage.passage_id} className="border-l-2 border-[#9aaf94] bg-white px-4 py-3">
                 <div className="mb-2 flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#61765d]">
                   <span>{passage.section}</span>
                   <span>·</span>
