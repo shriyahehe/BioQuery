@@ -1,6 +1,7 @@
 import asyncio
 import copy
 import logging
+import json
 import os
 import re
 import time
@@ -11,10 +12,13 @@ from urllib.parse import quote
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+
+from ingestion import MAX_PDF_BYTES, parse_pdf_bytes, parse_pmc_xml
+from evidence import validate_evidence_citations
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -108,6 +112,21 @@ class PaperRequest(BaseModel):
 
 class ResearchPlanRequest(PaperRequest):
     direction: str
+
+
+class EvidencePassage(BaseModel):
+    passage_id: str = Field(min_length=1, max_length=100)
+    section: str = Field(default="Source text", max_length=300)
+    text: str = Field(min_length=1, max_length=150000)
+    page: int | None = Field(default=None, ge=1)
+
+
+class EvidenceAnalysisRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=1000)
+    source_type: str = Field(min_length=1, max_length=40)
+    source_id: str | None = Field(default=None, max_length=200)
+    source_url: str | None = Field(default=None, max_length=2000)
+    passages: list[EvidencePassage] = Field(min_length=1, max_length=80)
 
 
 async def pubmed_get(endpoint: str, params: dict[str, str], attempts: int = 3) -> httpx.Response:
@@ -319,6 +338,163 @@ async def get_pubmed_paper(pmid: str) -> dict[str, Any]:
     }
     cache_set(cache_key, result, PUBMED_PAPER_TTL_SECONDS)
     return result
+
+
+@app.get("/api/pubmed/full-text/{pmid}")
+async def get_pubmed_full_text(pmid: str) -> dict[str, Any]:
+    """Retrieve PMC full text linked to a PubMed PMID, when available."""
+    pmid = pmid.strip()
+    if not pmid.isdigit():
+        raise HTTPException(status_code=400, detail="A valid PMID is required.")
+
+    links_response = await pubmed_get("elink.fcgi", {
+        "dbfrom": "pubmed",
+        "db": "pmc",
+        "id": pmid,
+        "retmode": "json",
+    })
+    linksets = links_response.json().get("linksets", [])
+    pmc_ids: list[str] = []
+    for linkset in linksets:
+        for link_group in linkset.get("linksetdbs", []):
+            if link_group.get("dbto") == "pmc":
+                pmc_ids.extend(
+                    str(item) for item in link_group.get("links", [])
+                    if str(item).isdigit()
+                )
+
+    if not pmc_ids:
+        raise HTTPException(
+            status_code=404,
+            detail="No linked PMC full-text article is available for this PMID. Try uploading the paper PDF.",
+        )
+
+    numeric_pmcid = pmc_ids[0]
+    pmcid = f"PMC{numeric_pmcid}"
+    article_response = await pubmed_get("efetch.fcgi", {
+        "db": "pmc",
+        "id": numeric_pmcid,
+        "retmode": "xml",
+    })
+    return parse_pmc_xml(article_response.text, pmcid=pmcid, pmid=pmid)
+
+
+@app.post("/api/papers/upload-pdf")
+async def upload_paper_pdf(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Extract text from an uploaded PDF and preserve page-level locators."""
+    filename = file.filename or "uploaded-paper.pdf"
+    if not filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=415, detail="Upload a file with a .pdf extension.")
+
+    content = await file.read(MAX_PDF_BYTES + 1)
+    await file.close()
+    return parse_pdf_bytes(content, filename)
+
+
+
+EVIDENCE_ANALYSIS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "overall_summary": {"type": "string"},
+        "research_question": {"type": "string"},
+        "methods_summary": {"type": "string"},
+        "claims": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "category": {"type": "string", "enum": ["finding", "limitation", "research_gap", "interpretation"]},
+                    "statement": {"type": "string"},
+                    "evidence_passage_ids": {"type": "array", "items": {"type": "string"}},
+                    "reasoning": {"type": "string"},
+                },
+                "required": ["category", "statement", "evidence_passage_ids", "reasoning"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["overall_summary", "research_question", "methods_summary", "claims"],
+    "additionalProperties": False,
+}
+
+
+@app.post("/api/ai/analyze-evidence")
+async def analyze_evidence(
+    request: EvidenceAnalysisRequest,
+    _rate_limit: None = Depends(limit_ai_requests),
+) -> dict[str, Any]:
+    """Analyse supplied full-text passages and verify every claim locator."""
+    passage_ids = [item.passage_id for item in request.passages]
+    if len(passage_ids) != len(set(passage_ids)):
+        raise HTTPException(status_code=422, detail="Passage IDs must be unique.")
+
+    total_chars = sum(len(item.text) for item in request.passages)
+    if total_chars > 150_000:
+        raise HTTPException(status_code=413, detail="Source text exceeds the 150,000 character analysis limit.")
+
+    source_text = "\n\n".join(
+        f"[PASSAGE_ID: {item.passage_id}]\n[SECTION: {item.section}]\n{item.text}"
+        for item in request.passages
+    )
+    prompt = f"""
+You are BioQuery, a careful biomedical research assistant.
+
+Analyse the supplied source passages for the paper: {request.title}
+Source type: {request.source_type}
+
+SOURCE TEXT (the passage IDs below are the only valid citation IDs):
+{source_text}
+
+Rules:
+- Use only information supported by the supplied passages.
+- Every item in claims must cite one or more exact passage IDs copied from the source.
+- Do not invent, alter, or guess passage IDs.
+- Separate directly reported findings from your interpretations.
+- Include limitations and research gaps only when supported by the source; otherwise omit them.
+- The research question and methods summary must be conservative. Do not infer details absent from the source.
+- Keep claims concise and scientifically precise.
+- If the supplied passages do not support a useful conclusion, say so in overall_summary and return an empty claims array.
+"""
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "thinkingConfig": {"thinkingLevel": "low"},
+            "maxOutputTokens": 3000,
+            "responseMimeType": "application/json",
+            "responseJsonSchema": EVIDENCE_ANALYSIS_SCHEMA,
+        },
+    }
+
+    try:
+        response = await gemini_with_fallback(payload)
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        logger.exception("Both Gemini models failed for evidence analysis")
+        raise HTTPException(status_code=503, detail="AI analysis is temporarily unavailable. Please try again shortly.") from exc
+
+    if not response.is_success:
+        raise gemini_error(response, "Evidence-grounded analysis failed.")
+
+    raw_text = extract_gemini_text(response.json())
+    if not raw_text:
+        raise HTTPException(status_code=502, detail="Gemini returned an empty evidence analysis.")
+    try:
+        analysis = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        logger.error("Gemini returned invalid evidence-analysis JSON: %s", raw_text)
+        raise HTTPException(status_code=502, detail="Gemini returned an invalid evidence analysis.") from exc
+
+    validated = validate_evidence_citations(
+        analysis,
+        [item.model_dump() for item in request.passages],
+    )
+    validated["source"] = {
+        "source_type": request.source_type,
+        "source_id": request.source_id,
+        "title": request.title,
+        "source_url": request.source_url,
+        "passage_count": len(request.passages),
+    }
+    return validated
 
 
 @app.post("/api/ai/analyze-paper")

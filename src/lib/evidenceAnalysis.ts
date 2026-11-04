@@ -1,0 +1,67 @@
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
+
+export type EvidencePassage = {
+  passage_id: string
+  section: string
+  text: string
+  page?: number | null
+}
+
+export type EvidenceAnalysisRequest = {
+  title: string
+  source_type: string
+  source_id?: string | null
+  source_url?: string | null
+  passages: EvidencePassage[]
+}
+
+export type EvidenceClaim = {
+  category: 'finding' | 'limitation' | 'research_gap' | 'interpretation'
+  statement: string
+  evidence_passage_ids: string[]
+  reasoning: string
+  citation_status: 'verified'
+}
+
+export type EvidenceAnalysis = {
+  overall_summary: string
+  research_question: string
+  methods_summary: string
+  claims: EvidenceClaim[]
+  citation_validation: {
+    valid_passage_ids: string[]
+    accepted_claims: number
+    rejected_claims: number
+    status: 'complete' | 'partial'
+  }
+  source: {
+    source_type: string
+    source_id: string | null
+    title: string
+    source_url: string | null
+    passage_count: number
+  }
+}
+
+export async function analyzePaperEvidence(
+  request: EvidenceAnalysisRequest,
+): Promise<EvidenceAnalysis> {
+  const response = await fetch(`${API_URL}/api/ai/analyze-evidence`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+    signal: AbortSignal.timeout(90000),
+  })
+
+  const data = (await response.json()) as EvidenceAnalysis | { error?: string }
+
+  if (!response.ok) {
+    throw new Error(
+      'error' in data && data.error
+        ? data.error
+        : 'Evidence-grounded analysis failed.',
+    )
+  }
+
+  return data as EvidenceAnalysis
+}
