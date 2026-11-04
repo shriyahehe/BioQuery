@@ -149,7 +149,7 @@ def parse_pdf_bytes(data: bytes, filename: str) -> dict[str, Any]:
             detail="No selectable text was found. Scanned PDFs need OCR before BioQuery can analyse them.",
         )
 
-    safe_name = filename.rsplit("/", 1)[-1].rsplit("\\\\", 1)[-1][:180]
+    safe_name = filename.rsplit("/", 1)[-1].rsplit("\\", 1)[-1][:180]
     return {
         "source_type": "uploaded_pdf",
         "source_id": None,
