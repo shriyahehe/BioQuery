@@ -126,7 +126,7 @@ class EvidenceAnalysisRequest(BaseModel):
     source_type: str = Field(min_length=1, max_length=40)
     source_id: str | None = Field(default=None, max_length=200)
     source_url: str | None = Field(default=None, max_length=2000)
-    passages: list[EvidencePassage] = Field(min_length=1, max_length=80)
+    passages: list[EvidencePassage] = Field(min_length=1, max_length=500)
 
 
 async def pubmed_get(endpoint: str, params: dict[str, str], attempts: int = 3) -> httpx.Response:
