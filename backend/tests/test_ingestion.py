@@ -3,20 +3,21 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import main
 import ingestion
-
 
 client = TestClient(main.app)
 
 
 def response(*, json_data=None, text=""):
     request = httpx.Request("GET", "https://example.test")
-    if json_data is not None:\n        return httpx.Response(200, json=json_data, request=request)\n    return httpx.Response(200, text=text, request=request)
+    if json_data is not None:
+        return httpx.Response(200, json=json_data, request=request)
+    return httpx.Response(200, text=text, request=request)
 
 
 def test_pmc_xml_extracts_section_and_paragraph_locators():
@@ -62,7 +63,6 @@ def test_pdf_extraction_preserves_page_numbers(monkeypatch):
         pages = [FakePage("Introduction text"), FakePage("Results text")]
 
     monkeypatch.setattr(ingestion, "PdfReader", lambda *_args, **_kwargs: FakeReader())
-
     result = ingestion.parse_pdf_bytes(b"%PDF-1.7 fake bytes", "paper.pdf")
 
     assert result["source_type"] == "uploaded_pdf"
@@ -87,7 +87,6 @@ def test_pdf_rejects_scanned_or_empty_text(monkeypatch):
         pages = [FakePage()]
 
     monkeypatch.setattr(ingestion, "PdfReader", lambda *_args, **_kwargs: FakeReader())
-
     with pytest.raises(HTTPException) as exc:
         ingestion.parse_pdf_bytes(b"%PDF-1.7 fake bytes", "scan.pdf")
     assert exc.value.status_code == 422
@@ -106,7 +105,6 @@ def test_pmc_full_text_endpoint_resolves_pmid_and_fetches_xml(monkeypatch):
             <p>Evidence passage.</p></sec></body></article>""")
 
     monkeypatch.setattr(main, "pubmed_get", fake_pubmed_get)
-
     result = client.get("/api/pubmed/full-text/98765")
 
     assert result.status_code == 200
@@ -120,7 +118,6 @@ def test_pmc_full_text_endpoint_reports_unavailable_article(monkeypatch):
         return response(json_data={"linksets": []})
 
     monkeypatch.setattr(main, "pubmed_get", fake_pubmed_get)
-
     result = client.get("/api/pubmed/full-text/98765")
 
     assert result.status_code == 404
@@ -137,7 +134,6 @@ def test_pdf_upload_endpoint_extracts_text(monkeypatch):
         pages = [FakePage()]
 
     monkeypatch.setattr(ingestion, "PdfReader", lambda *_args, **_kwargs: FakeReader())
-
     result = client.post(
         "/api/papers/upload-pdf",
         files={"file": ("paper.pdf", b"%PDF-1.7 fake bytes", "application/pdf")},
