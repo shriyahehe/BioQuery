@@ -19,7 +19,7 @@ MAX_SOURCE_CHARS = 150_000
 
 
 def _clean_text(value: str) -> str:
-    return re.sub(r"\\s+", " ", value or "").strip()
+    return re.sub(r"\s+", " ", value or "").strip()
 
 
 def parse_pmc_xml(xml_text: str, pmcid: str, pmid: str | None = None) -> dict[str, Any]:
@@ -41,7 +41,7 @@ def parse_pmc_xml(xml_text: str, pmcid: str, pmid: str | None = None) -> dict[st
         _clean_text("".join(node.itertext()))
         for node in root.findall(".//abstract/p")
     ]
-    abstract = "\\n\\n".join(part for part in abstract_parts if part) or None
+    abstract = "\n\n".join(part for part in abstract_parts if part) or None
 
     passages: list[dict[str, str]] = []
     body = root.find(".//body")
