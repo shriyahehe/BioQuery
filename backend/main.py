@@ -11,10 +11,12 @@ from urllib.parse import quote
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+
+from ingestion import MAX_PDF_BYTES, parse_pdf_bytes, parse_pmc_xml
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -319,6 +321,57 @@ async def get_pubmed_paper(pmid: str) -> dict[str, Any]:
     }
     cache_set(cache_key, result, PUBMED_PAPER_TTL_SECONDS)
     return result
+
+
+@app.get("/api/pubmed/full-text/{pmid}")
+async def get_pubmed_full_text(pmid: str) -> dict[str, Any]:
+    """Retrieve PMC full text linked to a PubMed PMID, when available."""
+    pmid = pmid.strip()
+    if not pmid.isdigit():
+        raise HTTPException(status_code=400, detail="A valid PMID is required.")
+
+    links_response = await pubmed_get("elink.fcgi", {
+        "dbfrom": "pubmed",
+        "db": "pmc",
+        "id": pmid,
+        "retmode": "json",
+    })
+    linksets = links_response.json().get("linksets", [])
+    pmc_ids: list[str] = []
+    for linkset in linksets:
+        for link_group in linkset.get("linksetdbs", []):
+            if link_group.get("dbto") == "pmc":
+                pmc_ids.extend(
+                    str(item) for item in link_group.get("links", [])
+                    if str(item).isdigit()
+                )
+
+    if not pmc_ids:
+        raise HTTPException(
+            status_code=404,
+            detail="No linked PMC full-text article is available for this PMID. Try uploading the paper PDF.",
+        )
+
+    numeric_pmcid = pmc_ids[0]
+    pmcid = f"PMC{numeric_pmcid}"
+    article_response = await pubmed_get("efetch.fcgi", {
+        "db": "pmc",
+        "id": numeric_pmcid,
+        "retmode": "xml",
+    })
+    return parse_pmc_xml(article_response.text, pmcid=pmcid, pmid=pmid)
+
+
+@app.post("/api/papers/upload-pdf")
+async def upload_paper_pdf(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Extract text from an uploaded PDF and preserve page-level locators."""
+    filename = file.filename or "uploaded-paper.pdf"
+    if not filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=415, detail="Upload a file with a .pdf extension.")
+
+    content = await file.read(MAX_PDF_BYTES + 1)
+    await file.close()
+    return parse_pdf_bytes(content, filename)
 
 
 @app.post("/api/ai/analyze-paper")
