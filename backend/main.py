@@ -117,7 +117,7 @@ class ResearchPlanRequest(PaperRequest):
 class EvidencePassage(BaseModel):
     passage_id: str = Field(min_length=1, max_length=100)
     section: str = Field(default="Source text", max_length=300)
-    text: str = Field(min_length=1, max_length=30000)
+    text: str = Field(min_length=1, max_length=150000)
     page: int | None = Field(default=None, ge=1)
 
 
