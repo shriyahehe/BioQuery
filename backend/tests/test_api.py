@@ -13,7 +13,9 @@ client = TestClient(main.app)
 
 def make_response(*, json_data=None, text=""):
     request = httpx.Request("GET", "https://example.test")
-    return httpx.Response(200, json=json_data, text=text, request=request)
+    if json_data is not None:
+        return httpx.Response(200, json=json_data, request=request)
+    return httpx.Response(200, text=text, request=request)
 
 
 def test_health_endpoint():
