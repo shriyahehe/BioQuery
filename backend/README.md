@@ -52,7 +52,7 @@ After deployment, check:
 
 - `GET https://bioquery-api-python.onrender.com/api/health`
 - `GET https://bioquery-api-python.onrender.com/api/pubmed/search?q=CRISPR`
-- `GET https://bioquery-api-python.onrender.com/api/pubmed/paper/{pmid}`
+- `GET https://bioquery-api-python.onrender.com/api/pubmed/paper/{pmid}`\n- `GET https://bioquery-api-python.onrender.com/api/pubmed/full-text/{pmid}` (linked PMC full text)\n- `POST https://bioquery-api-python.onrender.com/api/papers/upload-pdf` (multipart field: `file`)
 - `POST /api/ai/analyze-paper`
 - `POST /api/ai/research-plan`
 
@@ -66,3 +66,4 @@ The previous Express implementation is retained temporarily for rollback. Do not
 - PubMed requests use explicit connection/response timeouts and retry transient network failures and HTTP 429/5xx responses up to three attempts.
 - AI endpoints are limited to 8 requests per client IP per 60-second window. A 429 response includes a `Retry-After` header.
 - The AI limiter is in-memory and per instance. Before scaling to multiple backend instances, move rate-limit state to Redis or enforce limits at a shared API gateway. For a public production launch, consider an authenticated-user quota and abuse monitoring as well.
+\n\n## Full-text ingestion\n\n- PMC ingestion resolves a PubMed PMID to a linked PMC record using NCBI E-utilities, then extracts article body paragraphs and their section hierarchy. Reference lists, figures, tables, and supplementary-material blocks are excluded from the passage stream.\n- PDF ingestion accepts text-based PDFs up to 15 MB and 100 pages. Each extracted page is returned as a passage with its original page number. Scanned PDFs are not OCR'd and are rejected when no selectable text is present.\n- Extracted source text is capped at 150,000 characters per document. PDF contents are processed in memory and are not stored by the upload endpoint.\n- The returned passage locators support downstream citation traceability. AI claim validation and persistent document storage are separate follow-up milestones.\n
