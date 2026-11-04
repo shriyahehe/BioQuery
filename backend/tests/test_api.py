@@ -1,10 +1,13 @@
 import asyncio
+import sys
+from pathlib import Path
 
 import httpx
 import pytest
 from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import main
 
 
