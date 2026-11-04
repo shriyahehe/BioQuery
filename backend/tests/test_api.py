@@ -1,0 +1,116 @@
+import asyncio
+
+import httpx
+import pytest
+from fastapi import HTTPException, Request
+from fastapi.testclient import TestClient
+
+import main
+
+
+client = TestClient(main.app)
+
+
+def make_response(*, json_data=None, text=""):
+    request = httpx.Request("GET", "https://example.test")
+    return httpx.Response(200, json=json_data, text=text, request=request)
+
+
+def test_health_endpoint():
+    response = client.get("/api/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "service": "BioQuery API"}
+
+
+def test_pubmed_search_returns_papers_and_uses_cache(monkeypatch):
+    calls = []
+
+    async def fake_pubmed_get(endpoint, params, attempts=3):
+        calls.append(endpoint)
+        if endpoint == "esearch.fcgi":
+            return make_response(json_data={"esearchresult": {"idlist": ["12345"]}})
+        return make_response(json_data={
+            "result": {
+                "12345": {
+                    "title": "A test paper",
+                    "authors": [{"name": "A Researcher"}],
+                    "fulljournalname": "Journal of Testing",
+                    "pubdate": "2026 Jan",
+                }
+            }
+        })
+
+    monkeypatch.setattr(main, "pubmed_get", fake_pubmed_get)
+
+    first = client.get("/api/pubmed/search", params={"q": "bioquery-ci-test"})
+    second = client.get("/api/pubmed/search", params={"q": "bioquery-ci-test"})
+
+    assert first.status_code == 200
+    assert first.json()["count"] == 1
+    assert first.json()["papers"][0]["pmid"] == "12345"
+    assert second.json() == first.json()
+    assert calls == ["esearch.fcgi", "esummary.fcgi"]
+
+
+def test_pubmed_paper_details(monkeypatch):
+    async def fake_pubmed_get(endpoint, params, attempts=3):
+        assert endpoint == "efetch.fcgi"
+        assert params["id"] == "12345"
+        return make_response(text="""<?xml version="1.0"?>
+        <PubmedArticle>
+          <MedlineCitation>
+            <Article>
+              <ArticleTitle>Test article title</ArticleTitle>
+              <Abstract><AbstractText>Test abstract text.</AbstractText></Abstract>
+              <AuthorList><Author><LastName>Researcher</LastName><Initials>AB</Initials></Author></AuthorList>
+              <Journal><Title>Test Journal</Title></Journal>
+              <PubDate><Year>2026</Year></PubDate>
+            </Article>
+          </MedlineCitation>
+        </PubmedArticle>""")
+
+    monkeypatch.setattr(main, "pubmed_get", fake_pubmed_get)
+
+    response = client.get("/api/pubmed/paper/12345")
+
+    assert response.status_code == 200
+    assert response.json()["title"] == "Test article title"
+    assert response.json()["abstract"] == "Test abstract text."
+    assert response.json()["publication_year"] == "2026"
+
+
+def test_invalid_pmid_is_rejected():
+    response = client.get("/api/pubmed/paper/not-a-pmid")
+
+    assert response.status_code == 400
+
+
+def test_ai_rate_limit_returns_retry_after_header():
+    client_ip = "203.0.113.77"
+    request = Request({
+        "type": "http",
+        "method": "POST",
+        "path": "/api/ai/analyze-paper",
+        "headers": [(b"x-forwarded-for", client_ip.encode())],
+        "client": ("127.0.0.1", 12345),
+        "server": ("testserver", 80),
+        "scheme": "http",
+        "query_string": b"",
+    })
+
+    async def exercise_limit():
+        main.ai_request_times.pop(client_ip, None)
+        try:
+            for _ in range(main.AI_RATE_LIMIT_REQUESTS):
+                await main.limit_ai_requests(request)
+
+            with pytest.raises(HTTPException) as exc_info:
+                await main.limit_ai_requests(request)
+
+            assert exc_info.value.status_code == 429
+            assert "Retry-After" in exc_info.value.headers
+        finally:
+            main.ai_request_times.pop(client_ip, None)
+
+    asyncio.run(exercise_limit())
