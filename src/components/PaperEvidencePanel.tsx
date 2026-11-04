@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FileText, Loader2, Search, Sparkles, Upload } from 'lucide-react'
 
 import { analyzePaperEvidence } from '../lib/evidenceAnalysis'
@@ -22,6 +22,16 @@ export default function PaperEvidencePanel({ pmid, title }: Props) {
   const [analyzing, setAnalyzing] = useState(false)
   const [analysisError, setAnalysisError] = useState('')
   const [expandedPassages, setExpandedPassages] = useState(false)
+  const [pendingPassageId, setPendingPassageId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!pendingPassageId || !expandedPassages) return
+    document.getElementById(`evidence-${pendingPassageId}`)?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    })
+    setPendingPassageId(null)
+  }, [expandedPassages, pendingPassageId])
 
   async function retrievePmc() {
     setLoadingSource(true)
@@ -218,9 +228,9 @@ export default function PaperEvidencePanel({ pmid, title }: Props) {
                 <p className="mt-2 text-xs leading-6 text-[#718071]">{claim.reasoning}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {claim.evidence_passage_ids.map((id) => (
-                    <a key={id} href={`#evidence-${encodeURIComponent(id)}`} onClick={() => setExpandedPassages(true)} className="border border-[#d5dfd1] bg-[#f7f9f4] px-2 py-1 font-mono text-[10px] text-[#52704e] underline underline-offset-2">
+                    <button key={id} type="button" onClick={() => { setExpandedPassages(true); setPendingPassageId(id) }} className="border border-[#d5dfd1] bg-[#f7f9f4] px-2 py-1 font-mono text-[10px] text-[#52704e] underline underline-offset-2">
                       {id}
-                    </a>
+                    </button>
                   ))}
                 </div>
               </article>
