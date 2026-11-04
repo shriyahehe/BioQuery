@@ -16,7 +16,7 @@ client = TestClient(main.app)
 
 def response(*, json_data=None, text=""):
     request = httpx.Request("GET", "https://example.test")
-    return httpx.Response(200, json=json_data, text=text, request=request)
+    if json_data is not None:\n        return httpx.Response(200, json=json_data, request=request)\n    return httpx.Response(200, text=text, request=request)
 
 
 def test_pmc_xml_extracts_section_and_paragraph_locators():
