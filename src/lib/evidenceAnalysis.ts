@@ -1,3 +1,4 @@
+
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 
 export type EvidencePassage = {
@@ -15,12 +16,36 @@ export type EvidenceAnalysisRequest = {
   passages: EvidencePassage[]
 }
 
+export type EvidenceSupportStatus =
+  | 'supported'
+  | 'partially_supported'
+  | 'contradicted'
+  | 'insufficient_evidence'
+
+export type EvidenceAssessmentStatus =
+  | 'assessed'
+  | 'not_assessed'
+
+export type EvidenceConfidence =
+  | 'low'
+  | 'medium'
+  | 'high'
+
 export type EvidenceClaim = {
   category: 'finding' | 'limitation' | 'research_gap' | 'interpretation'
   statement: string
   evidence_passage_ids: string[]
   reasoning: string
-  citation_status: 'verified'
+
+  // Citation locator validation is independent of semantic assessment.
+  citation_status: 'locator_verified'
+
+  // Semantic assessment fields are absent when assessment has not completed.
+  evidence_assessment_status: EvidenceAssessmentStatus
+  evidence_support_status?: EvidenceSupportStatus
+  evidence_assessment_rationale?: string
+  evidence_assessment_confidence?: EvidenceConfidence
+  evidence_assessment_method?: 'model_assisted'
 }
 
 export type EvidenceAnalysis = {
