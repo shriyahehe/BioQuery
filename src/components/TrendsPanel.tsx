@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Activity, ArrowUpRight, Loader2, Search } from 'lucide-react'
 
 type TrendPoint = { year: number; count: number }
@@ -52,7 +52,7 @@ export default function TrendsPanel() {
   }, [result])
   const chartMax = Math.max(1, ...chartPoints.map((point) => point.value))
 
-  async function runAnalysis(event: React.FormEvent<HTMLFormElement>) {
+  async function runAnalysis(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!query.trim()) {
       setError('Enter a research topic or PubMed query.')
