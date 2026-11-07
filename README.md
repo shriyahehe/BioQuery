@@ -51,11 +51,18 @@ Set `VITE_API_URL` in the Vercel project to the production API URL, then redeplo
 | --- | --- | --- |
 | GET | `/api/health` | API health check |
 | GET | `/api/pubmed/search?q=...` | Search PubMed |
+| GET | `/api/intelligence/trends?q=...` | Annual PubMed publication counts and exploratory trend forecast |
 | GET | `/api/pubmed/paper/{pmid}` | Retrieve a PubMed metadata and abstract record |\n| GET | `/api/pubmed/full-text/{pmid}` | Retrieve linked PMC full text with section-level passage locators |\n| POST | `/api/papers/upload-pdf` | Extract text from an uploaded PDF with page-level passage locators |
 | POST | `/api/ai/analyze-paper` | Generate a structured paper analysis |
 | POST | `/api/ai/research-plan` | Generate a structured research plan |
 
-Interactive API documentation is available at `/docs` on the running FastAPI service.\n\n## Paper source ingestion\n\n- PMC full text is available only when PubMed links the PMID to a PMC article with extractable body text. BioQuery does not bypass publisher access controls.\n- PDF uploads accept text-based PDFs up to 15 MB and 100 pages. Scanned/image-only PDFs are rejected with an explicit OCR-required message.\n- Ingested source passages include stable passage IDs and section or page locators. This is the source layer for later evidence-grounded analysis; it does not itself mean AI claims are already citation-verified.\n- PDF text is processed in memory and is not persisted by this endpoint. The caller receives extracted text and is responsible for any later save action.
+Interactive API documentation is available at `/docs` on the running FastAPI service.\n\n## Research trend analysis
+
+- `GET /api/intelligence/trends?q=...&start_year=2015&end_year=2025&forecast_years=3` retrieves annual PubMed counts for a query and returns growth indicators plus a simple linear forecast.
+- The endpoint queries completed publication years only, accepts up to 30 years of history, and caches results for one hour.
+- Forecasts describe publication volume, not scientific breakthroughs. Residual-based ranges are exploratory indicators rather than calibrated confidence intervals.
+
+## Paper source ingestion\n\n- PMC full text is available only when PubMed links the PMID to a PMC article with extractable body text. BioQuery does not bypass publisher access controls.\n- PDF uploads accept text-based PDFs up to 15 MB and 100 pages. Scanned/image-only PDFs are rejected with an explicit OCR-required message.\n- Ingested source passages include stable passage IDs and section or page locators. This is the source layer for later evidence-grounded analysis; it does not itself mean AI claims are already citation-verified.\n- PDF text is processed in memory and is not persisted by this endpoint. The caller receives extracted text and is responsible for any later save action.
 
 ## Authentication
 

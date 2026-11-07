@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, LogOut } from 'lucide-react'
 
 import LiteratureSearch from '../components/LiteratureSearch'
+import TrendsPanel from '../components/TrendsPanel'
 import ResearchOverview from '../components/ResearchOverview'
 import ResearchWorkspace from '../components/ResearchWorkspace'
 import SavedPapers from '../components/SavedPapers'
@@ -117,6 +118,11 @@ function WorkspacePage() {
       {/* LITERATURE SEARCH */}
       <div className="relative z-10">
         <LiteratureSearch />
+      </div>
+
+      {/* RESEARCH INTELLIGENCE */}
+      <div className="relative z-0">
+        <TrendsPanel />
       </div>
 
       {/* RESEARCH OVERVIEW */}

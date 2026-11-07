@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from ingestion import MAX_PDF_BYTES, parse_pdf_bytes, parse_pmc_xml
 from evidence import validate_evidence_citations
+from trends import analyse_publication_trend
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -126,7 +127,7 @@ class EvidenceAnalysisRequest(BaseModel):
     source_type: str = Field(min_length=1, max_length=40)
     source_id: str | None = Field(default=None, max_length=200)
     source_url: str | None = Field(default=None, max_length=2000)
-    passages: list[EvidencePassage] = Field(min_length=1, max_length=80)
+    passages: list[EvidencePassage] = Field(min_length=1, max_length=500)
 
 
 async def pubmed_get(endpoint: str, params: dict[str, str], attempts: int = 3) -> httpx.Response:
@@ -274,6 +275,67 @@ async def search_pubmed(q: str = Query(default="", min_length=1)) -> dict[str, A
 
     result = {"count": len(papers), "papers": papers}
     cache_set(cache_key, result, PUBMED_SEARCH_TTL_SECONDS)
+    return result
+
+
+@app.get("/api/intelligence/trends")
+async def publication_trends(
+    q: str = Query(min_length=1, max_length=250),
+    start_year: int = Query(default=2010, ge=1990, le=2100),
+    end_year: int | None = Query(default=None, ge=1992, le=2100),
+    forecast_years: int = Query(default=3, ge=1, le=5),
+) -> dict[str, Any]:
+    """Return annual PubMed publication counts and an exploratory forecast."""
+    query = q.strip()
+    if not query:
+        raise HTTPException(status_code=400, detail="A PubMed search query is required.")
+
+    current_year = time.gmtime().tm_year
+    final_year = end_year if end_year is not None else current_year - 1
+    if final_year > current_year - 1:
+        raise HTTPException(status_code=422, detail="Choose a completed publication year; the current year is incomplete.")
+    if start_year > final_year:
+        raise HTTPException(status_code=422, detail="Start year must be earlier than or equal to end year.")
+    if final_year - start_year + 1 < 3:
+        raise HTTPException(status_code=422, detail="Choose at least three years of publication history.")
+    if final_year - start_year > 29:
+        raise HTTPException(status_code=422, detail="Choose a range of 30 years or fewer.")
+
+    cache_key = f"pubmed-trends:{query.casefold()}:{start_year}:{final_year}:{forecast_years}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
+
+    years = list(range(start_year, final_year + 1))
+    semaphore = asyncio.Semaphore(4)
+
+    async def count_year(year: int) -> dict[str, int]:
+        async with semaphore:
+            response = await pubmed_get("esearch.fcgi", {
+                "db": "pubmed",
+                "term": f"({query}) AND {year}[dp]",
+                "retmode": "json",
+                "retmax": "0",
+            })
+        try:
+            count = int(response.json().get("esearchresult", {}).get("count", 0))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=502, detail="PubMed returned an invalid annual count.") from exc
+        return {"year": year, "count": count}
+
+    annual_counts = await asyncio.gather(*(count_year(year) for year in years))
+    try:
+        analysis = analyse_publication_trend(annual_counts, forecast_years)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    result = {
+        "query": query,
+        "date_range": {"start_year": start_year, "end_year": final_year},
+        "source": "PubMed E-utilities",
+        **analysis,
+    }
+    cache_set(cache_key, result, 3600)
     return result
 
 

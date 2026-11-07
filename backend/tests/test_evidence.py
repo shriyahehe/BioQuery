@@ -131,3 +131,39 @@ def test_evidence_analysis_rejects_source_text_over_limit():
     )
 
     assert result.status_code == 413
+
+
+def test_evidence_analysis_accepts_more_than_80_passages(monkeypatch):
+    model_output = {
+        "overall_summary": "Analysis based on the supplied passages.",
+        "research_question": "What does the paper report?",
+        "methods_summary": "Not specified.",
+        "claims": [],
+    }
+    request = httpx.Request("POST", "https://example.test")
+    fake_response = httpx.Response(
+        200,
+        json={"candidates": [{"content": {"parts": [{"text": __import__("json").dumps(model_output)}]}}]},
+        request=request,
+    )
+
+    async def fake_gemini(_payload):
+        return fake_response
+
+    monkeypatch.setattr(main, "gemini_with_fallback", fake_gemini)
+    passages = [
+        {"passage_id": f"PMC123-P{index}", "section": "Results", "text": f"Passage {index}."}
+        for index in range(1, 82)
+    ]
+    result = client.post(
+        "/api/ai/analyze-evidence",
+        json={
+            "title": "Long example paper",
+            "source_type": "pmc_full_text",
+            "source_id": "PMC123",
+            "passages": passages,
+        },
+    )
+
+    assert result.status_code == 200
+    assert result.json()["source"]["passage_count"] == 81
