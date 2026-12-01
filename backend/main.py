@@ -547,6 +547,19 @@ Rules:
         logger.error("Gemini returned invalid evidence-analysis JSON: %s", raw_text)
         raise HTTPException(status_code=502, detail="Gemini returned an invalid evidence analysis.") from exc
 
+    if (
+        not isinstance(analysis, dict)
+        or any(
+            not isinstance(analysis.get(field), str)
+            for field in ("overall_summary", "research_question", "methods_summary")
+        )
+        or not isinstance(analysis.get("claims"), list)
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="Gemini returned an evidence analysis with an invalid structure.",
+        )
+
     validated = validate_evidence_citations(
         analysis,
         [item.model_dump() for item in request.passages],
