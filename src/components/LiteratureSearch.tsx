@@ -756,7 +756,7 @@ export default function LiteratureSearch() {
     : []
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-6 py-16">
+    <section id="literature-search" className="mx-auto w-full max-w-6xl px-6 py-16">
       {/* Header */}
       <div className="mb-10">
         <div className="mb-3 flex items-center gap-2 text-[#6f816d]">
