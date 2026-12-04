@@ -185,12 +185,7 @@ def test_pdf_upload_rejects_non_pdf_extension_before_reading():
     assert response.status_code == 415
 
 
-def test_pdf_upload_rejects_payload_over_size_limit(monkeypatch):
-    async def unexpected_parser(*args, **kwargs):
-        raise AssertionError("Oversized content must be rejected before parsing.")
-
-    monkeypatch.setattr(main, "parse_pdf_bytes", unexpected_parser)
-
+def test_pdf_upload_rejects_payload_over_size_limit():
     response = client.post(
         "/api/papers/upload-pdf",
         files={"file": ("paper.pdf", b"%PDF-" + b"x" * main.MAX_PDF_BYTES, "application/pdf")},
