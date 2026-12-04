@@ -1,0 +1,320 @@
+{
+  "dataset_name": "EIE Controlled Evidence Benchmark",
+  "version": "1.1.0",
+  "description": "Synthetic, controlled examples for evaluating model-assisted evidence classification. These examples are not real scientific findings.",
+  "dataset_type": "synthetic_controlled",
+  "cases": [
+    {
+      "id": "SUP-001",
+      "category": "supported",
+      "claim": "The treatment reduced systolic blood pressure compared with placebo.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "Participants receiving the treatment experienced a mean systolic blood pressure reduction of 12 mmHg, compared with a 2 mmHg reduction in the placebo group. The between-group difference was statistically significant."
+        }
+      ],
+      "expected_status": "supported",
+      "gold_rationale": "The passage directly reports a greater reduction in the treatment group and a statistically significant between-group difference."
+    },
+    {
+      "id": "SUP-002",
+      "category": "supported",
+      "claim": "The intervention improved task completion time.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "The intervention group completed the task in a mean of 8.2 minutes, while the control group required 11.4 minutes. The difference was statistically significant."
+        }
+      ],
+      "expected_status": "supported",
+      "gold_rationale": "The measured outcome directly demonstrates faster task completion in the intervention group."
+    },
+    {
+      "id": "SUP-003",
+      "category": "supported",
+      "claim": "The tested compound inhibited bacterial growth under laboratory conditions.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "Bacterial cultures exposed to the compound showed significantly lower optical density than untreated control cultures after 24 hours of incubation."
+        }
+      ],
+      "expected_status": "supported",
+      "gold_rationale": "The measured bacterial growth indicator was lower in the exposed cultures under the stated laboratory conditions."
+    },
+    {
+      "id": "SUP-004",
+      "category": "supported",
+      "claim": "The diagnostic test had higher sensitivity than the comparator test in this study.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "The new diagnostic test demonstrated a sensitivity of 94%, compared with 82% for the comparator test in the same patient cohort."
+        }
+      ],
+      "expected_status": "supported",
+      "gold_rationale": "The reported sensitivity is higher for the new test in the same cohort."
+    },
+    {
+      "id": "SUP-005",
+      "category": "supported",
+      "claim": "The dataset contained fewer missing values after preprocessing.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "Before preprocessing, 14.2% of dataset entries were missing. Following the preprocessing procedure, the proportion of missing entries was reduced to 1.8%."
+        }
+      ],
+      "expected_status": "supported",
+      "gold_rationale": "The passage directly documents a reduction in missing entries after preprocessing."
+    },
+    {
+      "id": "PAR-001",
+      "category": "partially_supported",
+      "claim": "The treatment improved both memory and attention.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "Participants receiving the treatment showed significantly improved memory test scores compared with controls. No significant difference was observed in attention test scores."
+        }
+      ],
+      "expected_status": "partially_supported",
+      "gold_rationale": "Memory improved, but the evidence does not support the attention component."
+    },
+    {
+      "id": "PAR-002",
+      "category": "partially_supported",
+      "claim": "The intervention was effective across all age groups.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "A significant improvement was observed among participants aged 18 to 40. Participants older than 40 did not show a statistically significant improvement."
+        }
+      ],
+      "expected_status": "partially_supported",
+      "gold_rationale": "The result supports effectiveness in one age group but does not establish effectiveness across all age groups."
+    },
+    {
+      "id": "PAR-003",
+      "category": "partially_supported",
+      "claim": "The drug reduced symptoms and prevented disease recurrence.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "Symptom severity decreased significantly during treatment. The study did not include a follow-up period or measure disease recurrence."
+        }
+      ],
+      "expected_status": "partially_supported",
+      "gold_rationale": "Symptom reduction is supported, but recurrence prevention was not evaluated."
+    },
+    {
+      "id": "PAR-004",
+      "category": "partially_supported",
+      "claim": "The algorithm improved accuracy and reduced computational cost.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "The proposed algorithm achieved 96% classification accuracy compared with 91% for the baseline. Computational cost was not measured."
+        }
+      ],
+      "expected_status": "partially_supported",
+      "gold_rationale": "Higher accuracy is supported, but reduced computational cost is not established."
+    },
+    {
+      "id": "PAR-005",
+      "category": "partially_supported",
+      "claim": "The intervention improved survival and quality of life.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "The intervention group demonstrated a higher survival rate at the 12-month endpoint. Quality-of-life outcomes were not collected."
+        }
+      ],
+      "expected_status": "partially_supported",
+      "gold_rationale": "The survival component is supported, but quality of life was not assessed."
+    },
+    {
+      "id": "CON-001",
+      "category": "contradicted",
+      "claim": "The treatment increased average systolic blood pressure.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "Participants receiving the treatment experienced a mean systolic blood pressure decrease of 10 mmHg from baseline."
+        }
+      ],
+      "expected_status": "contradicted",
+      "gold_rationale": "The observed direction of change is a decrease, opposite to the claimed increase."
+    },
+    {
+      "id": "CON-002",
+      "category": "contradicted",
+      "claim": "The intervention group had a higher mortality rate than the control group.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "Mortality was 3% in the intervention group and 8% in the control group."
+        }
+      ],
+      "expected_status": "contradicted",
+      "gold_rationale": "The reported mortality rate is lower, not higher, in the intervention group."
+    },
+    {
+      "id": "CON-003",
+      "category": "contradicted",
+      "claim": "The compound increased bacterial growth.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "Cultures exposed to the compound showed significantly lower bacterial growth than untreated controls."
+        }
+      ],
+      "expected_status": "contradicted",
+      "gold_rationale": "The reported effect is inhibition of growth, opposite to the claimed increase."
+    },
+    {
+      "id": "CON-004",
+      "category": "contradicted",
+      "claim": "The new diagnostic test had lower sensitivity than the comparator.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "The new diagnostic test achieved 97% sensitivity, while the comparator test achieved 85% sensitivity."
+        }
+      ],
+      "expected_status": "contradicted",
+      "gold_rationale": "The new test has higher rather than lower reported sensitivity."
+    },
+    {
+      "id": "CON-005",
+      "category": "contradicted",
+      "claim": "The study found a statistically significant difference between the two groups.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "The comparison between groups produced a p-value of 0.42. The authors reported that the difference was not statistically significant at the prespecified 0.05 threshold."
+        }
+      ],
+      "expected_status": "contradicted",
+      "gold_rationale": "The passage explicitly reports that the difference was not statistically significant."
+    },
+    {
+      "id": "INS-001",
+      "category": "insufficient_evidence",
+      "claim": "The treatment reduced mortality.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "The study enrolled 240 participants and randomly assigned them to two treatment groups."
+        }
+      ],
+      "expected_status": "insufficient_evidence",
+      "gold_rationale": "The passage describes study enrollment and allocation but reports no mortality outcomes."
+    },
+    {
+      "id": "INS-002",
+      "category": "insufficient_evidence",
+      "claim": "The intervention is safe for long-term use.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "Participants were monitored for adverse events during a two-week treatment period."
+        }
+      ],
+      "expected_status": "insufficient_evidence",
+      "gold_rationale": "A two-week observation period cannot establish long-term safety."
+    },
+    {
+      "id": "INS-003",
+      "category": "insufficient_evidence",
+      "claim": "The observed association was caused by the intervention.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "Participants who received the intervention had higher outcome scores than participants who did not receive it. The study was observational and did not control for potential confounding variables."
+        }
+      ],
+      "expected_status": "insufficient_evidence",
+      "gold_rationale": "An uncontrolled observational association does not establish that the intervention caused the difference."
+    },
+    {
+      "id": "INS-004",
+      "category": "insufficient_evidence",
+      "claim": "The model performs better than all existing machine learning approaches.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "The proposed model achieved 92% accuracy on the study dataset. Results from other machine learning approaches were not reported."
+        }
+      ],
+      "expected_status": "insufficient_evidence",
+      "gold_rationale": "The model's individual accuracy does not establish superiority over approaches that were not evaluated."
+    },
+    {
+      "id": "INS-005",
+      "category": "insufficient_evidence",
+      "claim": "The observed effect will generalize to the global population.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "The study included 38 participants recruited from a single research center. No external validation cohort was included."
+        }
+      ],
+      "expected_status": "insufficient_evidence",
+      "gold_rationale": "A small single-center sample without external validation cannot establish global generalizability."
+    },
+    {
+      "id": "SUP-006",
+      "category": "supported",
+      "claim": "The intervention improved the primary outcome in both age groups.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "Participants aged 18 to 40 showed a statistically significant improvement in the primary outcome following the intervention. Participants older than 40 also showed a statistically significant improvement in the primary outcome."
+        }
+      ],
+      "expected_status": "supported",
+      "gold_rationale": "Both reported age groups demonstrated statistically significant improvement in the primary outcome, directly supporting the claim."
+    },
+    {
+      "id": "PAR-006",
+      "category": "partially_supported",
+      "claim": "The intervention improved the primary outcome in both age groups.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "Participants aged 18 to 40 showed a statistically significant improvement in the primary outcome following the intervention. Participants older than 40 did not show a statistically significant improvement."
+        }
+      ],
+      "expected_status": "partially_supported",
+      "gold_rationale": "The evidence establishes improvement in the younger group but does not establish improvement in the older group. The absence of statistical significance in the older group does not establish that the intervention had no effect."
+    },
+    {
+      "id": "CON-006",
+      "category": "contradicted",
+      "claim": "The intervention improved the primary outcome in both age groups.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "Participants aged 18 to 40 showed a statistically significant improvement in the primary outcome following the intervention. Participants older than 40 showed a statistically significant deterioration in the primary outcome."
+        }
+      ],
+      "expected_status": "contradicted",
+      "gold_rationale": "The older group experienced statistically significant deterioration, which directly conflicts with the claim that the intervention improved the outcome in both groups."
+    },
+    {
+      "id": "INS-006",
+      "category": "insufficient_evidence",
+      "claim": "The intervention improved the primary outcome in both age groups.",
+      "passages": [
+        {
+          "passage_id": "P1",
+          "text": "Participants aged 18 to 40 showed no statistically significant difference in the primary outcome following the intervention. Participants older than 40 also showed no statistically significant difference in the primary outcome."
+        }
+      ],
+      "expected_status": "insufficient_evidence",
+      "gold_rationale": "Neither group demonstrated a statistically significant difference. The passage does not establish improvement or deterioration in either group."
+    }
+  ]
+}

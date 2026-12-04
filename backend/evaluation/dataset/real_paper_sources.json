@@ -1,0 +1,87 @@
+{
+  "dataset_name": "EIE Real-Paper Evaluation",
+  "version": "0.1.0",
+  "sources": [
+    {
+      "source_id": "REAL-001",
+      "pmcid": "PMC6561084",
+      "title": "Effectiveness of a multi-component quality improvement strategy to improve diabetes care goals: The CARRS Randomized Controlled Trial",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6561084/",
+      "status": "selected"
+    },
+    {
+      "source_id": "REAL-002",
+      "pmcid": "PMC8076273",
+      "title": "The feasibility of the PAM intervention to support treatment-adherence in people with hypertension in primary care",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8076273/",
+      "status": "selected"
+    },
+    {
+      "source_id": "REAL-003",
+      "pmid": "24515422",
+      "title": "Patient-centered community health worker intervention to improve posthospital outcomes: a randomized clinical trial",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/24515422/",
+      "status": "selected"
+    },
+    {
+      "source_id": "REAL-004",
+      "pmcid": "PMC3785979",
+      "title": "Effects of a Web-Based Patient Activation Intervention to Overcome Clinical Inertia on Blood Pressure Control",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3785979/",
+      "status": "selected"
+    },
+    {
+      "source_id": "REAL-005",
+      "pmcid": "PMC6939905",
+      "title": "Effectiveness of a scalable group-based education and monitoring program, delivered by health workers, to improve control of hypertension in rural India",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6939905/",
+      "status": "selected"
+    },
+    {
+      "source_id": "REAL-SOURCE-006",
+      "pmcid": "PMC7435347",
+      "title": "Effect of a Collaborative Care Model on Depressive Symptoms and Glycated Hemoglobin, Blood Pressure, and Serum Cholesterol Among Patients With Depression and Diabetes in India: The INDEPENDENT Randomized Clinical Trial",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7435347/",
+      "status": "selected"
+    },
+    {
+      "source_id": "REAL-SOURCE-007",
+      "pmcid": "PMC7837544",
+      "title": "The Effectiveness of a Self-Efficacy-Focused Structured Education Program in Improving Metabolic Control and Psychological Outcomes of Type 2 Diabetes Patients",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7837544/",
+      "status": "selected"
+    },
+    {
+      "source_id": "REAL-SOURCE-008",
+      "pmcid": "PMC6997257",
+      "title": "A pragmatic and scalable strategy using mobile technology to promote sustained lifestyle changes to prevent type 2 diabetes in India and the UK: a randomised controlled trial",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6997257/",
+      "status": "selected"
+    },
+    {
+      "source_id": "REAL-SOURCE-009",
+      "pmcid": "PMC7471838",
+      "title": "Community level interventions for pre-eclampsia (CLIP) in India: a cluster randomised controlled trial",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7471838/",
+      "status": "selected"
+    },
+    {
+      "source_id": "REAL-SOURCE-010",
+      "pmcid": "PMC4558306",
+      "pmid": "26187183",
+      "doi": "10.1161/CIRCULATIONAHA.115.015373",
+      "title": "A Cluster-Randomized Controlled Trial of a Simplified Multifaceted Management Program for Individuals at High Cardiovascular Risk (SimCard Trial) in Rural Tibet, China, and Haryana, India",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4558306/",
+      "status": "selected"
+    },
+    {
+      "source_id": "REAL-SOURCE-011",
+      "pmcid": "PMC5838631",
+      "pmid": "29450524",
+      "doi": "10.1001/jama.2017.21906",
+      "title": "Effect of a Quality Improvement Intervention on Clinical Outcomes in Patients in India With Acute Myocardial Infarction: The ACS QUIK Randomized Clinical Trial",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5838631/",
+      "status": "selected"
+    }
+  ]
+}
