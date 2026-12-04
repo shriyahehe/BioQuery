@@ -828,14 +828,7 @@ export default function LiteratureSearch() {
                 onClick={() => {
                   setQuery(recentQuery)
 
-                  requestAnimationFrame(() => {
-                    const input =
-                      document.querySelector<HTMLInputElement>(
-                        'input[placeholder="e.g. BRCA1, prostate cancer, CRISPR..."]',
-                      )
-
-                    input?.focus()
-                  })
+                  requestAnimationFrame(() => searchInputRef.current?.focus())
                 }}
                 className="border border-[#d5ddd1] bg-[#f5f7f0] px-3 py-2 text-[11px] text-[#526358] transition hover:border-[#9eb39b] hover:bg-[#eef3e9] hover:text-[#19321d]"
               >
@@ -878,7 +871,7 @@ export default function LiteratureSearch() {
                 <span className="bq-starter-note text-[11px]">Select a query to use it</span>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                {selectedStarter.prompts.map((prompt, index) => (
+                {selectedStarter.prompts.map((prompt) => (
                   <button key={prompt} type="button" onClick={() => {
                     setQuery(prompt)
                     searchInputRef.current?.focus()
