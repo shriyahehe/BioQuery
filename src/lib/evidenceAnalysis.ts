@@ -1,5 +1,5 @@
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
+import { API_URL } from './apiConfig'
 
 export type EvidencePassage = {
   passage_id: string
