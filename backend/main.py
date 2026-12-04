@@ -116,15 +116,15 @@ async def limit_ai_requests(request: Request) -> None:
 
 
 class PaperRequest(BaseModel):
-    title: str
-    abstract: str
-    authors: str | None = None
-    journal: str | None = None
-    publication_year: str | None = None
+    title: str = Field(min_length=1, max_length=1000)
+    abstract: str = Field(min_length=1, max_length=50000)
+    authors: str | None = Field(default=None, max_length=5000)
+    journal: str | None = Field(default=None, max_length=1000)
+    publication_year: str | None = Field(default=None, max_length=20)
 
 
 class ResearchPlanRequest(PaperRequest):
-    direction: str
+    direction: str = Field(min_length=1, max_length=5000)
 
 
 class EvidencePassage(BaseModel):
