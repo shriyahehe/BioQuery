@@ -329,16 +329,6 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "service": "BioQuery API"}
 
 
-# TEMPORARY: remove after Render environment troubleshooting is complete.
-@app.get("/api/diagnostics/config-status")
-async def config_status() -> dict[str, bool]:
-    """Report whether required Supabase Auth settings are loaded, never their values."""
-    return {
-        "supabase_url_configured": bool(SUPABASE_URL),
-        "supabase_publishable_key_configured": bool(SUPABASE_PUBLISHABLE_KEY),
-    }
-
-
 @app.get("/api/pubmed/search")
 async def search_pubmed(q: str = Query(default="", min_length=1)) -> dict[str, Any]:
     query = q.strip()
