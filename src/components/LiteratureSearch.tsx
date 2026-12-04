@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ExternalLink,
   FileText,
@@ -8,6 +8,7 @@ import {
   Check,
   X,
   Sparkles,
+  Copy,
 } from 'lucide-react'
 
 import { searchPubMed, getPubMedPaper } from '../lib/pubmed'
@@ -179,6 +180,8 @@ function parseAnalysis(text: string): AnalysisSection[] {
 
 export default function LiteratureSearch() {
   const [query, setQuery] = useState('')
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const [copiedPaperId, setCopiedPaperId] = useState<string | null>(null)
 
   const [recentSearches, setRecentSearches] = useState<
     string[]
@@ -238,6 +241,18 @@ export default function LiteratureSearch() {
   useEffect(() => {
     loadProjects()
     loadSearchHistory()
+  }, [])
+
+  useEffect(() => {
+    function focusSearch(event: KeyboardEvent) {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName ?? '')) return
+      event.preventDefault()
+      searchInputRef.current?.focus()
+    }
+    window.addEventListener('keydown', focusSearch)
+    return () => window.removeEventListener('keydown', focusSearch)
   }, [])
 
   async function loadProjects() {
@@ -763,52 +778,29 @@ export default function LiteratureSearch() {
         </p>
       </div>
 
-      {/* Search */}
-      <div className="border border-[#d5ddd1] bg-[#fbfcf8] p-3 shadow-[0_8px_30px_rgba(35,60,40,0.05)]">
-        <div className="flex flex-col gap-3 md:flex-row">
-          <div className="relative flex-1">
-            <Search
-              size={18}
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-[#7b8978]"
-            />
-
-            <input
-              value={query}
-              onChange={(event) =>
-                setQuery(event.target.value)
-              }
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  handleSearch()
-                }
-              }}
-              placeholder="e.g. BRCA1, prostate cancer, CRISPR..."
-              className="h-12 w-full border border-[#d7dfd4] bg-white pl-11 pr-4 text-sm text-[#243827] outline-none transition focus:border-[#7d9878]"
-            />
+      {/* Primary literature search */}
+      <form role="search" onSubmit={(event) => { event.preventDefault(); void handleSearch() }} className="bq-search-shell">
+        <label htmlFor="bioquery-literature-search" className="sr-only">Search PubMed literature</label>
+        <div className="bq-search-row">
+          <div className="bq-search-field">
+            <Search size={19} aria-hidden="true" />
+            <input ref={searchInputRef} id="bioquery-literature-search" type="search" value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search a gene, disease, protein, pathway, or research question"
+              autoComplete="off" aria-describedby="bioquery-search-hint" />
+            <kbd className="bq-shortcut" aria-hidden="true">/</kbd>
           </div>
-
-          <button
-            type="button"
-            onClick={handleSearch}
-            disabled={loading}
-            className="flex h-12 items-center justify-center gap-2 bg-[#294b2f] px-7 text-xs font-semibold uppercase tracking-[0.15em] text-white transition hover:bg-[#1f3c25] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {loading ? (
-              <>
-                <Loader2
-                  size={15}
-                  className="animate-spin"
-                />
-                Searching
-              </>
-            ) : (
-              <>
-                <Search size={15} />
-                Search
-              </>
-            )}
+          <button type="submit" disabled={loading || !query.trim()} className="bq-search-submit">
+            {loading ? 'Searching…' : <><Search size={16} /> Search PubMed</>}
           </button>
         </div>
+        <p id="bioquery-search-hint" className="bq-search-hint">Press Enter to search · Press / to focus</p>
+      </form>
+      <div className="mt-4 flex flex-wrap items-center gap-2" aria-label="Example searches">
+        <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.15em] text-[#71806f]">Try</span>
+        {['BRCA1 DNA repair', 'CRISPR gene editing', 'Alzheimer disease biomarkers'].map((example) => (
+          <button key={example} type="button" onClick={() => { setQuery(example); searchInputRef.current?.focus() }} className="bq-query-chip">{example}</button>
+        ))}
       </div>
 
       {/* Recent searches */}
@@ -859,37 +851,29 @@ export default function LiteratureSearch() {
 
       {/* Error */}
       {error && (
-        <div className="mt-6 border border-[#e1c7c1] bg-[#fff8f6] px-5 py-4 text-sm text-[#8b5148]">
-          {error}
+        <div className="mt-6 flex flex-col gap-3 border border-[#e1c7c1] bg-[#fff8f6] px-5 py-4 text-sm text-[#8b5148]" role="alert">
+          <p>{error}</p>
+          <button type="button" onClick={() => void handleSearch()} disabled={loading || !query.trim()} className="min-h-11 self-start rounded-md border border-[#d6b8b2] px-4 font-semibold hover:bg-[#f9eae7] disabled:opacity-50">Try search again</button>
         </div>
       )}
 
       {/* Results */}
-      <div className="mt-10">
+      <div className="mt-10" aria-live="polite" aria-busy={loading}>
         {loading && (
-          <div className="flex items-center gap-3 py-12 text-sm text-[#687568]">
-            <Loader2
-              size={18}
-              className="animate-spin"
-            />
-            Searching PubMed...
+          <div className="space-y-4 py-5" role="status" aria-live="polite" aria-label="Searching PubMed">
+            <p className="text-sm text-[#526454]">Searching PubMed and preparing your results…</p>
+            {[0, 1, 2].map((item) => <div key={item} className="bq-skeleton-card"><span className="bq-skeleton-line w-3/4" /><span className="bq-skeleton-line w-1/2" /><span className="bq-skeleton-line w-full" /></div>)}
           </div>
         )}
 
-        {!loading &&
-          papers.length === 0 &&
-          !error && (
-            <div className="border-t border-[#d9dfd6] py-12">
-              <p className="font-serif text-xl text-[#354635]">
-                Start with a research term.
-              </p>
-
-              <p className="mt-2 text-sm text-[#758074]">
-                Try a gene, disease, pathway, drug,
-                biomarker, or biological process.
-              </p>
-            </div>
-          )}
+        {!loading && papers.length === 0 && !error && (
+          <div className="bq-empty-state" aria-live="polite">
+            <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#cbd8c8] bg-[#f5f7f0] text-[#547653]"><Search size={18} /></div>
+            <p className="font-serif text-xl text-[#354635]">{query.trim() ? 'No papers found for this search.' : 'Start with a research question.'}</p>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-[#526454]">{query.trim() ? 'Try a broader term, an alternative spelling, or a gene/protein symbol.' : 'Search PubMed by gene, disease, pathway, drug, biomarker, or biological process.'}</p>
+            {query.trim() && <div className="mt-4 flex flex-wrap justify-center gap-2">{['BRCA1', 'CRISPR', 'Alzheimer disease'].map((term) => <button key={term} type="button" onClick={() => setQuery(term)} className="bq-query-chip">{term}</button>)}</div>}
+          </div>
+        )}
 
         {!loading && papers.length > 0 && (
           <div>
@@ -903,18 +887,18 @@ export default function LiteratureSearch() {
               {papers.map((paper) => (
                 <article
                   key={paper.pmid}
-                  className="group py-7"
+                  className="bq-result-card group py-6"
                 >
                   <button
                     type="button"
                     onClick={() =>
                       handleOpenPaper(paper)
                     }
-                    className="w-full text-left"
+                    className="w-full rounded-md text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#547653]"
                   >
                     <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                       <div className="max-w-4xl">
-                        <h3 className="font-serif text-xl leading-7 text-[#243b27] transition group-hover:text-[#527151]">
+                        <h3 className="font-serif text-[19px] leading-7 text-[#243b27] transition group-hover:text-[#527151]">
                           {paper.title}
                         </h3>
 
@@ -950,6 +934,21 @@ export default function LiteratureSearch() {
                       </span>
                     </div>
                   </button>
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <span className="text-[11px] text-[#526454]">Source: PubMed · PMID {paper.pmid}</span>
+                    <button type="button" onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(paper.title)
+                        setCopiedPaperId(paper.pmid)
+                        window.setTimeout(() => setCopiedPaperId(null), 1800)
+                      } catch {
+                        setError('Unable to copy this title. Check clipboard permissions and try again.')
+                      }
+                    }} className="bq-copy-action" aria-label={copiedPaperId === paper.pmid ? 'Title copied' : 'Copy paper title'}>
+                      {copiedPaperId === paper.pmid ? <Check size={14} /> : <Copy size={14} />}
+                      {copiedPaperId === paper.pmid ? 'Copied' : 'Copy title'}
+                    </button>
+                  </div>
                 </article>
               ))}
             </div>
