@@ -133,3 +133,42 @@
 .bq-starter-prompt:focus-visible,.bq-starter-tab:focus-visible{outline:2px solid var(--bq-focus);outline-offset:3px}
 .bq-starter-arrow{color:var(--bq-accent)}
 @media(prefers-reduced-motion:reduce){.bq-starter-prompt,.bq-starter-tab,.bq-starter-dot{transition:none!important;transform:none!important}}
+
+
+/* Improve legibility of dense paper details and AI analysis in dark mode. */
+:root[data-theme="dark"] [class*="text-[#1f3723]"],
+:root[data-theme="dark"] [class*="text-[#243b27]"],
+:root[data-theme="dark"] [class*="text-[#29452d]"],
+:root[data-theme="dark"] [class*="text-[#263f2a]"],
+:root[data-theme="dark"] [class*="text-[#385139]"] { color:#edf4e9!important; }
+:root[data-theme="dark"] [class*="text-[#425043]"],
+:root[data-theme="dark"] [class*="text-[#435044]"],
+:root[data-theme="dark"] [class*="text-[#465346]"],
+:root[data-theme="dark"] [class*="text-[#526052]"],
+:root[data-theme="dark"] [class*="text-[#526454]"],
+:root[data-theme="dark"] [class*="text-[#526550]"],
+:root[data-theme="dark"] [class*="text-[#344334]"] { color:#d2ddd0!important; }
+:root[data-theme="dark"] [class*="text-[#667265]"],
+:root[data-theme="dark"] [class*="text-[#697469]"],
+:root[data-theme="dark"] [class*="text-[#6a7768]"],
+:root[data-theme="dark"] [class*="text-[#6c7b69]"],
+:root[data-theme="dark"] [class*="text-[#6d796b]"],
+:root[data-theme="dark"] [class*="text-[#71836d]"],
+:root[data-theme="dark"] [class*="text-[#748074]"],
+:root[data-theme="dark"] [class*="text-[#879084]"],
+:root[data-theme="dark"] [class*="text-[#899487]"] { color:#b9c7b7!important; }
+:root[data-theme="dark"] [class*="text-[#5f805b]"],
+:root[data-theme="dark"] [class*="text-[#5e7d59]"],
+:root[data-theme="dark"] [class*="text-[#587153]"],
+:root[data-theme="dark"] [class*="text-[#5d7659]"],
+:root[data-theme="dark"] [class*="text-[#5f765d]"],
+:root[data-theme="dark"] [class*="text-[#63745f]"],
+:root[data-theme="dark"] [class*="text-[#647161]"] { color:#b8d5ae!important; }
+:root[data-theme="dark"] [class*="text-[#8a7560]"] { color:#e0c49e!important; }
+:root[data-theme="dark"] [class*="text-[#9a5b50]"],
+:root[data-theme="dark"] [class*="text-[#8b5148]"] { color:#f0aaa1!important; }
+:root[data-theme="dark"] [class*="bg-[#fff8f6]"] { background-color:#382522!important; }
+:root[data-theme="dark"] [class*="border-[#e1c7c1]"] { border-color:#754743!important; }
+:root[data-theme="dark"] [class*="bg-white"] { background-color:var(--bq-surface-raised)!important; }
+:root[data-theme="dark"] [class*="border-[#d5ddd2]"],
+:root[data-theme="dark"] [class*="border-[#d6ded3]"] { border-color:var(--bq-border)!important; }
