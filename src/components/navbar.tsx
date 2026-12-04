@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Menu, X } from 'lucide-react'
 import AuthModal from './AuthModal'
+import ThemeToggle from './ThemeToggle'
 import { supabase } from '../lib/supabase'
 
 const navLinks = [
