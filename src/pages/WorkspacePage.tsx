@@ -69,9 +69,7 @@ function WorkspacePage() {
             }}
             className="flex items-center gap-3"
           >
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#17301c] text-sm font-semibold text-[#f5f7f0]">
-              B
-            </span>
+            <img src="/bioquery-logo.webp" alt="BioQuery logo" className="h-10 w-7 object-contain" />
 
             <span className="text-[18px] font-semibold tracking-[-0.03em] text-[#17301c]">
               BioQuery

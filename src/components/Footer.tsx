@@ -25,9 +25,7 @@ function Footer() {
 
             <div className="flex items-center gap-3">
 
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#17301c] text-[15px] font-semibold text-[#f5f7f0]">
-                B
-              </span>
+              <img src="/bioquery-logo.webp" alt="BioQuery logo" className="h-11 w-7 object-contain" />
 
               <span className="text-[20px] font-semibold tracking-[-0.03em] text-[#17301c]">
                 BioQuery
