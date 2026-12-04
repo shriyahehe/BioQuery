@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -16,6 +17,16 @@ from evidence import (
 
 
 client = TestClient(main.app)
+
+@pytest.fixture(autouse=True)
+def authenticated_ai_test_user():
+    """Provide an authenticated test identity without calling Supabase Auth."""
+    main.app.dependency_overrides[main.require_authenticated_user] = (
+        lambda: {"id": "test-user"}
+    )
+    yield
+    main.app.dependency_overrides.pop(main.require_authenticated_user, None)
+
 
 
 def test_citation_validator_accepts_only_valid_passage_references():
