@@ -1,4 +1,5 @@
 import { API_URL } from './apiConfig'
+import { authenticatedApiFetch } from '../api'
 
 export type SourcePassage = {
   passage_id: string
@@ -46,7 +47,7 @@ export async function uploadPaperPdf(file: File): Promise<IngestedPaper> {
   const formData = new FormData()
   formData.append('file', file)
 
-  const response = await fetch(`${API_URL}/api/papers/upload-pdf`, {
+  const response = await authenticatedApiFetch(`${API_URL}/api/papers/upload-pdf`, {
     method: 'POST',
     body: formData,
   })
