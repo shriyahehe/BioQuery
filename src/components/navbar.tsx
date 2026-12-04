@@ -57,9 +57,7 @@ function Navbar() {
       <header className="relative z-50 px-5 pt-5 md:px-8">
         <nav className="mx-auto flex max-w-[1200px] items-center justify-between rounded-[28px] border border-[#d6e0d1] bg-[#fafbf7] px-5 py-3 shadow-[0_8px_30px_rgba(23,48,28,0.05)] md:px-7">
           <a href="#" className="flex items-center gap-3">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#17301c] text-base font-semibold text-[#f5f7f0]">
-              B
-            </span>
+            <img src="/bioquery-logo.webp" alt="BioQuery logo" className="h-12 w-8 object-contain" />
 
             <span className="text-[20px] font-semibold tracking-[-0.03em] text-[#17301c]">
               BioQuery
