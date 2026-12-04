@@ -8,6 +8,7 @@ import ResearchWorkspace from '../components/ResearchWorkspace'
 import SavedPapers from '../components/SavedPapers'
 
 import { getCurrentUser, signOut } from '../lib/auth'
+import ThemeToggle from '../components/ThemeToggle'
 
 function WorkspacePage() {
   const [userName, setUserName] = useState('Researcher')
