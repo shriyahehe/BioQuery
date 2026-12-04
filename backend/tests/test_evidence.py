@@ -267,6 +267,7 @@ def test_evidence_analysis_endpoint_returns_assessed_claims(monkeypatch):
         nvidia_calls.append(prompt)
         return make_nvidia_response(assessment_output)
 
+    monkeypatch.setattr(main, "NVIDIA_API_KEY", "test-nvidia-key")
     monkeypatch.setattr(main, "gemini_with_fallback", fake_gemini)
     monkeypatch.setattr(main, "nvidia_nemotron_assessment_request", fake_nvidia)
 
