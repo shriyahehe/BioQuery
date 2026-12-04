@@ -13,6 +13,16 @@ import main
 
 client = TestClient(main.app)
 
+@pytest.fixture(autouse=True)
+def authenticated_ai_test_user():
+    """Provide an authenticated test identity without calling Supabase Auth."""
+    main.app.dependency_overrides[main.require_authenticated_user] = (
+        lambda: {"id": "test-user"}
+    )
+    yield
+    main.app.dependency_overrides.pop(main.require_authenticated_user, None)
+
+
 
 def make_response(*, json_data=None, text=""):
     request = httpx.Request("GET", "https://example.test")
