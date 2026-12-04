@@ -197,15 +197,8 @@ export default function PaperEvidencePanel({ pmid, title }: Props) {
           </p>
 
           <h3 className="mt-1 font-serif text-2xl text-[#243b27]">
-            Work from the paper, not just its abstract.
+            Full-text evidence
           </h3>
-
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#718071]">
-            Retrieve an available PMC article or upload a text-based PDF.
-            BioQuery analyses extracted passages, validates citation
-            locators, and separately assesses whether the cited evidence
-            supports each claim.
-          </p>
         </div>
       </div>
 
