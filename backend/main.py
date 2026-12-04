@@ -5,7 +5,7 @@ import json
 import os
 import re
 import time
-from collections import OrderedDict, defaultdict, deque
+from collections import OrderedDict, deque
 import xml.etree.ElementTree as ET
 from typing import Any
 from urllib.parse import quote
