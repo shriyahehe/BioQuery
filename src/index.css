@@ -172,3 +172,9 @@
 :root[data-theme="dark"] [class*="bg-white"] { background-color:var(--bq-surface-raised)!important; }
 :root[data-theme="dark"] [class*="border-[#d5ddd2]"],
 :root[data-theme="dark"] [class*="border-[#d6ded3]"] { border-color:var(--bq-border)!important; }
+
+
+/* Keep long-form PubMed abstracts comfortably readable in dark mode. */
+:root[data-theme="dark"] .bq-paper-abstract {
+  color: #e0e9df !important;
+}

@@ -1092,7 +1092,7 @@ export default function LiteratureSearch() {
                       </h3>
                     </div>
 
-                    <p className="whitespace-pre-line text-sm leading-7 text-[#465346]">
+                    <p className="bq-paper-abstract whitespace-pre-line text-sm leading-7 text-[#465346]">
                       {paperDetails.abstract ||
                         'No abstract is available for this paper.'}
                     </p>
