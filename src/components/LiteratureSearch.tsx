@@ -32,6 +32,19 @@ type AnalysisSection = {
   content: string
 }
 
+type ResearchStarterGroup = {
+  id: string
+  label: string
+  prompts: string[]
+}
+
+const starterGroups: ResearchStarterGroup[] = [
+  { id: 'genes', label: 'Genes & proteins', prompts: ['BRCA1 DNA repair pathway', 'TP53 mutations and cancer', 'EGFR protein signaling'] },
+  { id: 'diseases', label: 'Diseases', prompts: ['Alzheimer disease biomarkers', 'Type 2 diabetes gene expression', 'Breast cancer immunotherapy'] },
+  { id: 'methods', label: 'Methods', prompts: ['CRISPR gene editing off-target effects', 'single-cell RNA sequencing', 'protein structure prediction'] },
+  { id: 'pathways', label: 'Pathways', prompts: ['PI3K AKT signaling pathway', 'p53 apoptosis pathway', 'Wnt beta-catenin signaling'] },
+]
+
 type ResearchPlan = {
   research_question: string
   hypothesis: string
