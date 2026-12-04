@@ -40,8 +40,8 @@ function Hero() {
               <a href="#workflow" className="bq-primary-action inline-flex min-h-12 items-center justify-center gap-3 rounded-full px-6 text-[13px] font-semibold">
                 Explore capabilities <ArrowUpRight size={16} aria-hidden="true" />
               </a>
-              <a href="mailto:shriyasharma.ina@gmail.com" className="bq-secondary-action inline-flex min-h-12 items-center justify-center gap-2 rounded-full border px-6 text-[13px] font-semibold">
-                Contact the team
+              <a href="https://mail.google.com/mail/?view=cm&fs=1&to=shriya.bioquery%40gmail.com&su=BioQuery%20suggestion" target="_blank" rel="noopener noreferrer" className="bq-secondary-action inline-flex min-h-12 items-center justify-center gap-2 rounded-full border px-6 text-[13px] font-semibold">
+                Send a suggestion
               </a>
             </div>
           </div>
