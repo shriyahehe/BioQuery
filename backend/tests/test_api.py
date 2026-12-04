@@ -134,30 +134,44 @@ def test_research_plan_rejects_oversized_direction_before_ai_call(monkeypatch):
 
 
 def test_ai_rate_limit_returns_retry_after_header():
-    client_ip = "203.0.113.77"
-    request = Request({
-        "type": "http",
-        "method": "POST",
-        "path": "/api/ai/analyze-paper",
-        "headers": [(b"x-forwarded-for", client_ip.encode())],
-        "client": ("127.0.0.1", 12345),
-        "server": ("testserver", 80),
-        "scheme": "http",
-        "query_string": b"",
-    })
+    user = {"id": "rate-limited-user"}
 
     async def exercise_limit():
-        main.ai_request_times.pop(client_ip, None)
+        main.ai_request_times.pop(user["id"], None)
         try:
             for _ in range(main.AI_RATE_LIMIT_REQUESTS):
-                await main.limit_ai_requests(request)
+                await main.limit_ai_requests(user)
 
             with pytest.raises(HTTPException) as exc_info:
-                await main.limit_ai_requests(request)
+                await main.limit_ai_requests(user)
 
             assert exc_info.value.status_code == 429
             assert "Retry-After" in exc_info.value.headers
         finally:
-            main.ai_request_times.pop(client_ip, None)
+            main.ai_request_times.pop(user["id"], None)
+
+    asyncio.run(exercise_limit())
+
+
+def test_ai_rate_limit_is_isolated_per_authenticated_user():
+    first_user = {"id": "rate-limit-user-one"}
+    second_user = {"id": "rate-limit-user-two"}
+
+    async def exercise_limit():
+        main.ai_request_times.pop(first_user["id"], None)
+        main.ai_request_times.pop(second_user["id"], None)
+        try:
+            for _ in range(main.AI_RATE_LIMIT_REQUESTS):
+                await main.limit_ai_requests(first_user)
+
+            with pytest.raises(HTTPException) as exc_info:
+                await main.limit_ai_requests(first_user)
+            assert exc_info.value.status_code == 429
+
+            await main.limit_ai_requests(second_user)
+            assert len(main.ai_request_times[second_user["id"]]) == 1
+        finally:
+            main.ai_request_times.pop(first_user["id"], None)
+            main.ai_request_times.pop(second_user["id"], None)
 
     asyncio.run(exercise_limit())
