@@ -180,6 +180,7 @@ function parseAnalysis(text: string): AnalysisSection[] {
 
 export default function LiteratureSearch() {
   const [query, setQuery] = useState('')
+  const [activeStarter, setActiveStarter] = useState('genes')
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [copiedPaperId, setCopiedPaperId] = useState<string | null>(null)
 
@@ -847,6 +848,51 @@ export default function LiteratureSearch() {
             Click a search to reuse it, then press Search.
           </p>
         </div>
+      )}
+
+      {/* Interactive research starter explorer */}
+      {!loading && papers.length === 0 && !error && (
+        <section className="bq-starter-explorer mt-8 overflow-hidden rounded-[24px] border" aria-label="Explore research topics">
+          <div className="flex flex-col gap-2 border-b px-5 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-7">
+            <div>
+              <p className="bq-eyebrow">RESEARCH STARTER</p>
+              <h3 className="mt-2 font-serif text-2xl tracking-[-0.025em]">Not sure where to begin?</h3>
+              <p className="mt-1 text-sm leading-6">Choose an area to explore, then add a suggested query to PubMed search.</p>
+            </div>
+            <span className="bq-starter-note text-[11px] uppercase tracking-[0.14em]">A starting point, not a recommendation</span>
+          </div>
+          <div className="grid gap-0 md:grid-cols-[220px_minmax(0,1fr)]">
+            <div className="bq-starter-tabs flex gap-2 overflow-x-auto border-b p-3 md:flex-col md:border-b-0 md:border-r md:p-4" role="tablist" aria-label="Research areas">
+              {starterGroups.map((group) => (
+                <button key={group.id} type="button" role="tab" aria-selected={activeStarter === group.id}
+                  aria-controls="bq-starter-prompts" onClick={() => setActiveStarter(group.id)}
+                  className={`bq-starter-tab flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left text-[12px] font-medium transition ${activeStarter === group.id ? 'is-active' : ''}`}>
+                  <span aria-hidden="true" className="bq-starter-dot" />
+                  {group.label}
+                </button>
+              ))}
+            </div>
+            <div id="bq-starter-prompts" role="tabpanel" className="min-w-0 p-4 sm:p-6">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.15em]">{selectedStarter.label}</p>
+                <span className="bq-starter-note text-[11px]">Select a query to use it</span>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {selectedStarter.prompts.map((prompt, index) => (
+                  <button key={prompt} type="button" onClick={() => {
+                    setQuery(prompt)
+                    searchInputRef.current?.focus()
+                    document.getElementById('bioquery-literature-search')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                  }} className="bq-starter-prompt group flex min-h-[58px] items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left text-[13px] transition">
+                    <span className="leading-5">{prompt}</span>
+                    <span className="bq-starter-arrow shrink-0 transition-transform group-hover:translate-x-1" aria-hidden="true">↗</span>
+                  </button>
+                ))}
+              </div>
+              <p className="bq-starter-note mt-4 text-[11px] leading-5">Queries are editable. BioQuery searches PubMed only after you submit the search.</p>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* Error */}
