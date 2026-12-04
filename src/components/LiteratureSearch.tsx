@@ -858,7 +858,7 @@ export default function LiteratureSearch() {
       )}
 
       {/* Results */}
-      <div className="mt-10">
+      <div className="mt-10" aria-live="polite" aria-busy={loading}>
         {loading && (
           <div className="space-y-4 py-5" role="status" aria-live="polite" aria-label="Searching PubMed">
             <p className="text-sm text-[#526454]">Searching PubMed and preparing your results…</p>
