@@ -1,186 +1,56 @@
+import { ArrowDown, ArrowUpRight, BookOpen, Search, Sparkles } from 'lucide-react'
+
 function Hero() {
   return (
-    <section className="px-5 pb-8 pt-2 md:px-8">
-      <div className="relative mx-auto min-h-[680px] max-w-[1200px] overflow-hidden rounded-[32px] border border-[#d3dfcf] bg-[#f0f5ec]">
-
-        {/* Subtle paper texture */}
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.28]"
-          style={{
-            backgroundImage:
-              'radial-gradient(#9eaf9c 0.7px, transparent 0.7px)',
-            backgroundSize: '8px 8px',
-          }}
-        />
-
-        {/* DNA illustration */}
-        <div className="pointer-events-none absolute right-[-90px] top-[40px] h-[650px] w-[520px] opacity-[0.55] md:right-[-20px]">
-          <svg
-            viewBox="0 0 520 650"
-            className="h-full w-full"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path
-              d="M120 30
-                 C330 110 430 170 350 270
-                 C290 345 105 360 115 455
-                 C125 545 300 570 430 635"
-              stroke="#8faf8e"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-
-            <path
-              d="M410 30
-                 C200 110 100 170 170 270
-                 C230 345 415 360 405 455
-                 C395 545 220 570 90 635"
-              stroke="#9fbc9d"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-
-            {/* DNA rungs */}
-            <path
-              d="M145 105 L390 145"
-              stroke="#a9c1a5"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-
-            <path
-              d="M118 190 L397 225"
-              stroke="#a9c1a5"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-
-            <path
-              d="M145 285 L375 315"
-              stroke="#a9c1a5"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-
-            <path
-              d="M155 380 L365 405"
-              stroke="#a9c1a5"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-
-            <path
-              d="M125 480 L390 510"
-              stroke="#a9c1a5"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-
-            <path
-              d="M110 575 L410 610"
-              stroke="#a9c1a5"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-
-            {/* DNA nodes */}
-            <circle cx="120" cy="30" r="16" fill="#bdd0b9" />
-            <circle cx="410" cy="30" r="16" fill="#8baa88" />
-
-            <circle cx="145" cy="285" r="12" fill="#c5d8c1" />
-            <circle cx="375" cy="315" r="12" fill="#91b18d" />
-
-            <circle cx="155" cy="380" r="12" fill="#c5d8c1" />
-            <circle cx="365" cy="405" r="12" fill="#91b18d" />
-
-            <circle cx="125" cy="480" r="13" fill="#c5d8c1" />
-            <circle cx="390" cy="510" r="13" fill="#91b18d" />
+    <section className="bq-hero-wrap px-4 pb-12 pt-5 sm:px-6 sm:pb-16 md:pt-7">
+      <div className="bq-hero relative mx-auto max-w-[1200px] overflow-hidden rounded-[28px] border sm:rounded-[32px]">
+        <div className="bq-hero-grid pointer-events-none absolute inset-0" aria-hidden="true" />
+        <div className="bq-hero-art pointer-events-none absolute right-[-5%] top-[8%] hidden h-[540px] w-[48%] lg:block" aria-hidden="true">
+          <svg viewBox="0 0 520 560" className="h-full w-full" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <g className="bq-molecule-lines" stroke="currentColor" strokeWidth="1.5">
+              <path d="M260 82 145 174 208 300 365 268 405 405 280 482 112 414 78 270 145 174" />
+              <path d="m260 82 145 72-40 114-157 32-96 144" opacity=".55" />
+              <path d="m145 174 220 94M208 300l197 105M112 414l168 68" opacity=".5" />
+            </g>
+            {[[260,82],[145,174],[208,300],[365,268],[405,405],[280,482],[112,414],[78,270]].map(([cx,cy],i) => (
+              <circle key={i} cx={cx} cy={cy} r={i % 2 ? 7 : 10} className="bq-molecule-node" style={{ animationDelay: `${i * 35}ms` }} />
+            ))}
+            <circle cx="260" cy="82" r="27" className="bq-molecule-halo" />
+            <circle cx="405" cy="405" r="24" className="bq-molecule-halo" />
           </svg>
         </div>
 
-        {/* Main content */}
-        <div className="relative z-10 flex min-h-[680px] flex-col justify-between px-8 pb-8 pt-20 md:px-12 md:pb-10 md:pt-24">
-
-          <div className="max-w-[900px]">
-
-            {/* Label */}
-            <div className="mb-9 inline-flex items-center gap-3 rounded-full border border-[#c8d9c4] bg-[#f5f8f2] px-4 py-2">
-              <span className="text-[13px] text-[#6c8b6d]">
-                ✧
-              </span>
-
-              <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#55725a]">
-                AI-powered bioinformatics platform
-              </span>
+        <div className="bq-hero-content relative z-10 flex min-h-[560px] flex-col justify-between px-6 py-10 sm:px-10 sm:py-14 md:min-h-[610px] md:px-14 md:py-16">
+          <div className="max-w-[790px]">
+            <div className="bq-reveal bq-reveal-1 mb-7 inline-flex items-center gap-2.5 rounded-full border px-4 py-2">
+              <Sparkles size={13} aria-hidden="true" />
+              <span className="text-[10px] font-semibold uppercase tracking-[0.17em]">A focused workspace for biological research</span>
             </div>
 
-            {/* Main heading */}
-            <h1 className="font-serif text-[58px] leading-[0.91] tracking-[-0.05em] text-[#102b18] sm:text-[72px] md:text-[92px] lg:text-[104px]">
-              Understand
-              <br />
-
-              biology.
-
-              <br />
-
-              <span className="text-[#6b906e]">
-                Accelerate discovery.
-              </span>
+            <h1 className="bq-reveal bq-reveal-2 max-w-[850px] font-serif text-[clamp(3.35rem,8vw,7rem)] leading-[.91] tracking-[-.055em]">
+              Understand biology.
+              <span className="bq-hero-accent block">Move research forward.</span>
             </h1>
 
-            {/* Description */}
-            <p className="mt-10 max-w-[790px] text-[17px] leading-8 text-[#53675a] md:text-[19px]">
-              BioQuery helps researchers search, analyze, and understand
-              scientific literature, genes, proteins, and datasets — all in
-              one intelligent workspace.
+            <p className="bq-reveal bq-reveal-3 mt-7 max-w-[610px] text-[15px] leading-7 sm:text-[17px] sm:leading-8">
+              Search scientific literature, analyze papers, assess evidence, and turn research questions into structured plans, all in one workspace.
             </p>
 
-            {/* Buttons */}
-            <div className="mt-9 flex flex-wrap gap-4">
-
-              {/* PRIMARY BUTTON */}
-              <a
-                href="#workspace"
-                className="hero-primary-button inline-flex items-center gap-3 rounded-full bg-[#123b1d] px-7 py-4 text-[13px] font-semibold shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#1b4d27]"
-              >
-                <span className="!text-white">
-                  Explore BioQuery
-                </span>
-
-                <span className="!text-white text-[16px]">
-                  ↗
-                </span>
+            <div className="bq-reveal bq-reveal-4 mt-8 flex flex-col gap-3 sm:flex-row">
+              <a href="#workflow" className="bq-primary-action inline-flex min-h-12 items-center justify-center gap-3 rounded-full px-6 text-[13px] font-semibold">
+                Explore capabilities <ArrowUpRight size={16} aria-hidden="true" />
               </a>
-
-              {/* SECONDARY BUTTON */}
-              <a
-                href="#contact"
-                className="inline-flex items-center rounded-full border border-[#c5d6c1] bg-[#f5f8f2] px-7 py-4 text-[13px] font-medium text-[#294631] transition-all duration-200 hover:border-[#9fb79d] hover:bg-white"
-              >
-                Request a demo
+              <a href="mailto:hello@bioquery.ai" className="bq-secondary-action inline-flex min-h-12 items-center justify-center gap-2 rounded-full border px-6 text-[13px] font-semibold">
+                Contact the team
               </a>
-
-            </div>
-
-          </div>
-
-          {/* Research-style footer */}
-          <div className="mt-20 border-t border-[#ccd8ca] pt-5">
-            <div className="flex flex-col gap-4 text-[10px] uppercase tracking-[0.18em] text-[#708271] sm:flex-row sm:items-center sm:justify-between">
-
-              <span>
-                From discovery to understanding
-              </span>
-
-              <span className="flex items-center gap-2 normal-case tracking-normal">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#709171]" />
-                Built for modern biological research
-              </span>
-
             </div>
           </div>
 
+          <div className="bq-reveal bq-reveal-4 mt-14 flex flex-wrap items-center gap-x-7 gap-y-3 border-t pt-5 text-[11px] font-medium">
+            <span className="inline-flex items-center gap-2"><Search size={14} aria-hidden="true" /> PubMed literature search</span>
+            <span className="inline-flex items-center gap-2"><BookOpen size={14} aria-hidden="true" /> AI paper analysis</span>
+            <span className="inline-flex items-center gap-2"><Sparkles size={14} aria-hidden="true" /> Research planning</span>
+          </div>
         </div>
       </div>
     </section>

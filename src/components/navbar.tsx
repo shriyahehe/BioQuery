@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, Menu, X } from 'lucide-react'
 import AuthModal from './AuthModal'
 import { supabase } from '../lib/supabase'
 
 const navLinks = [
-  { label: 'Features', href: '#features' },
-  { label: 'Workspace', href: '#workspace' },
-  { label: 'Who is it for?', href: '#use-cases' },
+  { label: 'How it works', href: '#workflow' },
   { label: 'Contact', href: '#contact' },
 ]
 
@@ -14,91 +12,72 @@ function Navbar() {
   const [authOpen, setAuthOpen] = useState(false)
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signup')
   const [hasSession, setHasSession] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
 
   useEffect(() => {
     let mounted = true
-
-    // Restore the existing Supabase session when the landing page loads.
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (mounted) {
-        setHasSession(Boolean(session))
-      }
+      if (mounted) setHasSession(Boolean(session))
     })
-
-    // Keep the navigation in sync after sign-in, sign-out, or token refresh.
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setHasSession(Boolean(session))
     })
-
     return () => {
       mounted = false
       subscription.unsubscribe()
     }
   }, [])
 
-  function openAuth() {
-    setAuthMode('signup')
-    setAuthOpen(true)
-  }
-
   function handlePrimaryAction() {
     if (hasSession) {
       window.location.href = '/workspace'
       return
     }
-
-    openAuth()
+    setAuthMode('signup')
+    setAuthOpen(true)
+    setMenuOpen(false)
   }
 
   return (
     <>
-      <header className="relative z-50 px-5 pt-5 md:px-8">
-        <nav className="mx-auto flex max-w-[1200px] items-center justify-between rounded-[28px] border border-[#d6e0d1] bg-[#fafbf7] px-5 py-3 shadow-[0_8px_30px_rgba(23,48,28,0.05)] md:px-7">
-          <a href="#" className="flex items-center gap-3">
-            <img src="/bioquery-logo.webp" alt="BioQuery logo" className="h-12 w-8 object-contain" />
-
-            <span className="text-[20px] font-semibold tracking-[-0.03em] text-[#17301c]">
-              BioQuery
-            </span>
+      <header className="bq-nav-wrap sticky top-0 z-50 px-4 pt-3 sm:px-6">
+        <nav className="bq-nav relative mx-auto flex max-w-[1200px] items-center justify-between gap-4 rounded-[24px] border px-4 py-3 shadow-sm sm:px-6">
+          <a href="/" aria-label="BioQuery home" className="flex shrink-0 items-center gap-2.5">
+            <img src="/bioquery-logo.webp" alt="" className="h-10 w-7 object-contain" />
+            <span className="text-[19px] font-semibold tracking-[-0.03em]">BioQuery</span>
           </a>
 
-          <div className="hidden items-center gap-9 md:flex">
+          <div className="hidden items-center gap-8 md:flex">
             {navLinks.map((link) => (
-              <a
-                key={link.label}
-                href={link.href}
-                className="text-[14px] font-medium text-[#526358] transition-colors duration-200 hover:text-[#17301c]"
-              >
-                {link.label}
-              </a>
+              <a key={link.href} href={link.href} className="bq-nav-link">{link.label}</a>
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={handlePrimaryAction}
-            className="flex items-center gap-2 rounded-full bg-[#17301c] px-7 py-3.5 text-[14px] font-semibold text-[#f5f7f0] transition-all duration-200 hover:bg-[#214a29] hover:shadow-[0_8px_20px_rgba(23,48,28,0.15)]"
-          >
-            <span>{hasSession ? 'Open Workspace' : 'Get Started'}</span>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={handlePrimaryAction} className="bq-nav-cta inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-[13px] font-semibold">
+              {hasSession ? 'Open workspace' : 'Get started'}
+              <ArrowUpRight size={15} aria-hidden="true" />
+            </button>
+            <button type="button" className="bq-menu-toggle inline-flex h-11 w-11 items-center justify-center rounded-full md:hidden"
+              aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen}
+              aria-controls="bq-mobile-navigation" onClick={() => setMenuOpen((open) => !open)}>
+              {menuOpen ? <X size={19} /> : <Menu size={19} />}
+            </button>
+          </div>
 
-            <ArrowUpRight
-              size={16}
-              strokeWidth={2}
-              className="text-[#f5f7f0]"
-            />
-          </button>
+          {menuOpen && (
+            <div id="bq-mobile-navigation" className="bq-mobile-menu absolute left-0 right-0 top-[calc(100%+8px)] rounded-2xl border p-3 shadow-lg md:hidden">
+              {navLinks.map((link) => (
+                <a key={link.href} href={link.href} onClick={() => setMenuOpen(false)} className="bq-mobile-link flex min-h-12 items-center rounded-xl px-4 text-sm font-medium">
+                  {link.label}
+                </a>
+              ))}
+            </div>
+          )}
         </nav>
       </header>
 
-      {authOpen && (
-        <AuthModal
-          mode={authMode}
-          onClose={() => setAuthOpen(false)}
-          onModeChange={setAuthMode}
-        />
-      )}
+      {authOpen && <AuthModal mode={authMode} onClose={() => setAuthOpen(false)} onModeChange={setAuthMode} />}
     </>
   )
 }
