@@ -1,5 +1,6 @@
 
 import { API_URL } from './apiConfig'
+import { authenticatedApiFetch } from '../api'
 
 export type EvidencePassage = {
   passage_id: string
@@ -71,7 +72,7 @@ export type EvidenceAnalysis = {
 export async function analyzePaperEvidence(
   request: EvidenceAnalysisRequest,
 ): Promise<EvidenceAnalysis> {
-  const response = await fetch(`${API_URL}/api/ai/analyze-evidence`, {
+  const response = await authenticatedApiFetch(`${API_URL}/api/ai/analyze-evidence`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(request),
