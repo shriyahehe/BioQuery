@@ -106,6 +106,79 @@ ai_request_times: dict[str, deque[float]] = defaultdict(deque)
 ai_rate_limit_lock = asyncio.Lock()
 
 
+SUPABASE_URL = (os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL") or "").rstrip("/")
+SUPABASE_PUBLISHABLE_KEY = (
+    os.getenv("SUPABASE_PUBLISHABLE_KEY")
+    or os.getenv("SUPABASE_ANON_KEY")
+    or ""
+)
+
+
+async def require_authenticated_user(request: Request) -> dict[str, Any]:
+    """Validate the caller's Supabase access token with Supabase Auth."""
+    authorization = request.headers.get("authorization", "")
+    scheme, _, token = authorization.partition(" ")
+
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(
+            status_code=401,
+            detail="Sign in to use BioQuery AI features.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if not SUPABASE_URL or not SUPABASE_PUBLISHABLE_KEY:
+        logger.error("Supabase Auth verification is not configured on the API.")
+        raise HTTPException(
+            status_code=503,
+            detail="Authentication service is not configured. Please contact the administrator.",
+        )
+
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+            response = await client.get(
+                f"{SUPABASE_URL}/auth/v1/user",
+                headers={
+                    "apikey": SUPABASE_PUBLISHABLE_KEY,
+                    "Authorization": f"Bearer {token.strip()}",
+                },
+            )
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        logger.warning("Supabase Auth verification request failed: %s", exc)
+        raise HTTPException(
+            status_code=503,
+            detail="Authentication service is temporarily unavailable. Please try again.",
+        ) from exc
+
+    if response.status_code in {401, 403}:
+        raise HTTPException(
+            status_code=401,
+            detail="Your session is invalid or expired. Please sign in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if response.status_code != 200:
+        logger.error("Supabase Auth verification returned HTTP %s", response.status_code)
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to verify your session right now. Please try again.",
+        )
+
+    try:
+        user = response.json()
+    except ValueError as exc:
+        logger.error("Supabase Auth returned an invalid user response.")
+        raise HTTPException(status_code=503, detail="Unable to verify your session right now.") from exc
+
+    if not isinstance(user, dict) or not user.get("id"):
+        raise HTTPException(
+            status_code=401,
+            detail="Your session is invalid. Please sign in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return user
+
+
 async def limit_ai_requests(request: Request) -> None:
     forwarded_for = request.headers.get("x-forwarded-for", "")
     client_ip = forwarded_for.split(",")[0].strip() if forwarded_for else (
@@ -1080,6 +1153,7 @@ ORIGINAL ASSESSMENT TASK:
 @app.post("/api/ai/analyze-evidence")
 async def analyze_evidence(
     request: EvidenceAnalysisRequest,
+    _authenticated_user: dict[str, Any] = Depends(require_authenticated_user),
     _rate_limit: None = Depends(limit_ai_requests),
 ) -> dict[str, Any]:
     """Analyse supplied full-text passages and verify every claim locator."""
@@ -1174,7 +1248,11 @@ Rules:
 
 
 @app.post("/api/ai/analyze-paper")
-async def analyze_paper(paper: PaperRequest, _rate_limit: None = Depends(limit_ai_requests)) -> dict[str, str]:
+async def analyze_paper(
+    paper: PaperRequest,
+    _authenticated_user: dict[str, Any] = Depends(require_authenticated_user),
+    _rate_limit: None = Depends(limit_ai_requests),
+) -> dict[str, str]:
     prompt = f"""
 You are BioQuery, a biomedical research analysis assistant.
 
@@ -1264,7 +1342,11 @@ RESEARCH_PLAN_SCHEMA = {
 
 
 @app.post("/api/ai/research-plan")
-async def generate_research_plan(request: ResearchPlanRequest, _rate_limit: None = Depends(limit_ai_requests)) -> dict[str, Any]:
+async def generate_research_plan(
+    request: ResearchPlanRequest,
+    _authenticated_user: dict[str, Any] = Depends(require_authenticated_user),
+    _rate_limit: None = Depends(limit_ai_requests),
+) -> dict[str, Any]:
     prompt = f"""
 You are BioQuery, a biomedical research planning assistant.
 
