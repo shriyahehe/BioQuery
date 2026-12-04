@@ -91,6 +91,38 @@ def test_invalid_pmid_is_rejected():
     assert response.status_code == 400
 
 
+def test_analyze_paper_rejects_oversized_abstract_before_ai_call(monkeypatch):
+    async def unexpected_ai_call(_payload):
+        raise AssertionError("AI provider must not be called for invalid input.")
+
+    monkeypatch.setattr(main, "gemini_with_fallback", unexpected_ai_call)
+
+    response = client.post(
+        "/api/ai/analyze-paper",
+        json={"title": "Test paper", "abstract": "x" * 50001},
+    )
+
+    assert response.status_code == 422
+
+
+def test_research_plan_rejects_oversized_direction_before_ai_call(monkeypatch):
+    async def unexpected_ai_call(_payload):
+        raise AssertionError("AI provider must not be called for invalid input.")
+
+    monkeypatch.setattr(main, "gemini_with_fallback", unexpected_ai_call)
+
+    response = client.post(
+        "/api/ai/research-plan",
+        json={
+            "title": "Test paper",
+            "abstract": "A short abstract.",
+            "direction": "x" * 5001,
+        },
+    )
+
+    assert response.status_code == 422
+
+
 def test_ai_rate_limit_returns_retry_after_header():
     client_ip = "203.0.113.77"
     request = Request({
