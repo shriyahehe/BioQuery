@@ -55,6 +55,7 @@ function Navbar() {
           </div>
 
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <button type="button" onClick={handlePrimaryAction} className="bq-nav-cta inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-[13px] font-semibold">
               {hasSession ? 'Open workspace' : 'Get started'}
               <ArrowUpRight size={15} aria-hidden="true" />
