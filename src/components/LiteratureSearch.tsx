@@ -194,6 +194,7 @@ function parseAnalysis(text: string): AnalysisSection[] {
 export default function LiteratureSearch() {
   const [query, setQuery] = useState('')
   const [activeStarter, setActiveStarter] = useState('genes')
+  const selectedStarter = starterGroups.find((group) => group.id === activeStarter) ?? starterGroups[0]
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [copiedPaperId, setCopiedPaperId] = useState<string | null>(null)
 
