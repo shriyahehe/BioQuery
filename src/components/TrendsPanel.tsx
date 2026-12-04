@@ -80,7 +80,7 @@ export default function TrendsPanel() {
   }
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-6 pb-16">
+    <section id="research-intelligence" className="mx-auto w-full max-w-6xl px-6 pb-16">
       <div className="border border-[#d5ddd1] bg-[#fbfcf8]">
         <div className="flex flex-col gap-4 border-b border-[#dce3d8] px-6 py-6 md:flex-row md:items-end md:justify-between md:px-8">
           <div>
