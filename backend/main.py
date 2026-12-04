@@ -98,11 +98,12 @@ def cache_set(key: str, value: Any, ttl_seconds: int) -> None:
         response_cache.popitem(last=False)
 
 
-# Lightweight per-process AI rate limit. For multi-instance deployments, move
-# this state to Redis or an API gateway so limits are shared across instances.
+# Lightweight per-process, per-user AI rate limit. For multi-instance
+# deployments, move this state to Redis or an API gateway so limits are shared.
 AI_RATE_LIMIT_REQUESTS = 8
 AI_RATE_LIMIT_WINDOW_SECONDS = 60
-ai_request_times: dict[str, deque[float]] = defaultdict(deque)
+AI_RATE_LIMIT_MAX_USERS = 10_000
+ai_request_times: OrderedDict[str, deque[float]] = OrderedDict()
 ai_rate_limit_lock = asyncio.Lock()
 
 
@@ -179,16 +180,26 @@ async def require_authenticated_user(request: Request) -> dict[str, Any]:
     return user
 
 
-async def limit_ai_requests(request: Request) -> None:
-    forwarded_for = request.headers.get("x-forwarded-for", "")
-    client_ip = forwarded_for.split(",")[0].strip() if forwarded_for else (
-        request.client.host if request.client else "unknown"
-    )
+async def limit_ai_requests(
+    user: dict[str, Any] = Depends(require_authenticated_user),
+) -> None:
+    """Limit AI usage by verified Supabase user ID, not caller-controlled IP headers."""
+    user_id = str(user.get("id", "")).strip()
+    if not user_id:
+        raise HTTPException(status_code=401, detail="A valid signed-in user is required.")
+
     now = time.monotonic()
     async with ai_rate_limit_lock:
-        timestamps = ai_request_times[client_ip]
+        timestamps = ai_request_times.get(user_id)
+        if timestamps is None:
+            timestamps = deque()
+            ai_request_times[user_id] = timestamps
+
+        ai_request_times.move_to_end(user_id)
+
         while timestamps and now - timestamps[0] >= AI_RATE_LIMIT_WINDOW_SECONDS:
             timestamps.popleft()
+
         if len(timestamps) >= AI_RATE_LIMIT_REQUESTS:
             retry_after = max(1, int(AI_RATE_LIMIT_WINDOW_SECONDS - (now - timestamps[0])))
             raise HTTPException(
@@ -196,7 +207,11 @@ async def limit_ai_requests(request: Request) -> None:
                 detail=f"AI request limit reached. Try again in about {retry_after} seconds.",
                 headers={"Retry-After": str(retry_after)},
             )
+
         timestamps.append(now)
+
+        while len(ai_request_times) > AI_RATE_LIMIT_MAX_USERS:
+            ai_request_times.popitem(last=False)
 
 
 class PaperRequest(BaseModel):
