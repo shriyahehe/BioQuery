@@ -7,6 +7,8 @@ const capabilities = [
     title: 'Find relevant literature',
     description: 'Search PubMed and retrieve paper details around a gene, disease, pathway, or research question.',
     detail: 'PUBMED SEARCH',
+    href: '/workspace#literature-search',
+    action: 'Open literature search',
   },
   {
     icon: BookOpen,
@@ -14,6 +16,8 @@ const capabilities = [
     title: 'Understand a paper',
     description: 'Use AI-assisted analysis to turn a scientific paper into a clearer, structured overview.',
     detail: 'PAPER ANALYSIS',
+    href: '/workspace#literature-search',
+    action: 'Find a paper to analyze',
   },
   {
     icon: ClipboardCheck,
@@ -21,6 +25,8 @@ const capabilities = [
     title: 'Examine the evidence',
     description: 'Assess claims and supporting evidence instead of treating every statement as equally certain.',
     detail: 'EVIDENCE ANALYSIS',
+    href: '/workspace#literature-search',
+    action: 'Find a paper to assess',
   },
   {
     icon: ListChecks,
@@ -28,6 +34,8 @@ const capabilities = [
     title: 'Plan the next step',
     description: 'Generate a structured research plan from the question and literature you are exploring.',
     detail: 'RESEARCH PLANS',
+    href: '/workspace#workspace',
+    action: 'Open research projects and plans',
   },
   {
     icon: FolderHeart,
@@ -35,6 +43,8 @@ const capabilities = [
     title: 'Keep your work together',
     description: 'Save papers and organize research projects so you can return to useful work later.',
     detail: 'SAVED WORK',
+    href: '/workspace#saved-papers',
+    action: 'Open saved literature',
   },
 ]
 
@@ -59,8 +69,8 @@ function CapabilitiesSection() {
         </div>
 
         <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {capabilities.map(({ icon: Icon, number, title, description, detail }, index) => (
-            <article key={number} className="bq-capability-card group rounded-2xl border p-5 sm:p-6" style={{ animationDelay: `${index * 45}ms` }}>
+          {capabilities.map(({ icon: Icon, number, title, description, detail, href, action }, index) => (
+            <a key={number} href={href} aria-label={`${action}: ${title}`} className="bq-capability-card group block rounded-2xl border p-5 sm:p-6 focus-visible:outline-offset-4" style={{ animationDelay: `${index * 45}ms` }}>
               <div className="flex items-center justify-between">
                 <span className="bq-capability-icon inline-flex h-10 w-10 items-center justify-center rounded-xl"><Icon size={18} strokeWidth={1.7} /></span>
                 <span className="bq-section-index">{number}</span>
@@ -71,7 +81,7 @@ function CapabilitiesSection() {
                 <span className="bq-eyebrow">{detail}</span>
                 <ArrowUpRight size={15} className="bq-card-arrow transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" />
               </div>
-            </article>
+            </a>
           ))}
         </div>
 
