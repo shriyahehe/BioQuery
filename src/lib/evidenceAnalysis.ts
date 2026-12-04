@@ -78,13 +78,22 @@ export async function analyzePaperEvidence(
     signal: AbortSignal.timeout(90000),
   })
 
-  const data = (await response.json()) as EvidenceAnalysis | { error?: string }
+  const data = (await response.json()) as EvidenceAnalysis | {
+    error?: string
+    detail?: string | Array<{ msg?: string }>
+  }
 
   if (!response.ok) {
+    const apiError = data as {
+      error?: string
+      detail?: string | Array<{ msg?: string }>
+    }
+    const detail = Array.isArray(apiError.detail)
+      ? apiError.detail.map((item) => item.msg).filter(Boolean).join('; ')
+      : apiError.detail
+
     throw new Error(
-      'error' in data && data.error
-        ? data.error
-        : 'Evidence-grounded analysis failed.',
+      apiError.error || detail || 'Evidence-grounded analysis failed.',
     )
   }
 
