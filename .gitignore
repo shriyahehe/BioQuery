@@ -30,3 +30,12 @@ Thumbs.db
 
 # Local development
 *.local
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.venv/
+venv/

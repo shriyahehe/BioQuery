@@ -71,3 +71,8 @@ The previous Express implementation is retained temporarily for rollback. Do not
 ## Research trend analysis
 
 `GET /api/intelligence/trends?q=CRISPR&start_year=2015&end_year=2025&forecast_years=3` returns annual PubMed publication counts, year-over-year change, and a transparent linear forecast. It uses completed publication years only and caches results for one hour. Forecasts are exploratory publication-volume estimates, not predictions of scientific discoveries.
+
+
+## AI endpoint authentication
+
+Configure `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (or legacy `SUPABASE_ANON_KEY`) in the Render environment. All `/api/ai/*` endpoints validate the caller's bearer access token against Supabase Auth and reject missing or invalid sessions. Use only the public publishable/anon key, never a service-role key.

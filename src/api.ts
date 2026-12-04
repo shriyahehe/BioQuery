@@ -1,6 +1,27 @@
 import { supabase } from './lib/supabase'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
+import { API_URL } from './lib/apiConfig'
+
+export async function authenticatedApiFetch(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+): Promise<Response> {
+  const { data: { session }, error } = await supabase.auth.getSession()
+
+  if (error) {
+    throw new Error(`Unable to retrieve your sign-in session: ${error.message}`)
+  }
+
+  if (!session?.access_token) {
+    throw new Error('Please sign in to use BioQuery AI features.')
+  }
+
+  const headers = new Headers(init.headers)
+  headers.set('Authorization', `Bearer ${session.access_token}`)
+
+  return fetch(input, { ...init, headers })
+}
+
 
 export type ApiHealthResponse = {
   status: string

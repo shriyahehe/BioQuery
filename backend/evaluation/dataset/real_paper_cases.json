@@ -1,0 +1,309 @@
+{
+    "dataset_name":  "EIE Real-Paper Evaluation",
+    "version":  "0.3.0",
+    "dataset_type":  "real_paper_pilot",
+    "annotation_status":  "human_reviewed_single_reviewer",
+    "reviewer_count":  1,
+    "cases":  [
+                  {
+                      "id":  "REAL-001",
+                      "source_id":  "REAL-001",
+                      "claim":  "The multi-component quality improvement intervention increased the proportion of participants achieving the primary diabetes care outcome.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-001-P1",
+                                           "section":  "Results",
+                                           "text":  "During the study, more than twice as many intervention as usual care participants achieved the primary outcome (18.2% vs 8.1%; RR=2.24 [95%CI: 1.71, 2.92])."
+                                       }
+                                   ],
+                      "expected_status":  "supported",
+                      "gold_rationale":  "The reported primary outcome was achieved by a greater proportion of intervention participants, with a confidence interval for the relative risk excluding 1.",
+                      "review_status":  "human_reviewed"
+                  },
+                  {
+                      "id":  "REAL-002",
+                      "source_id":  "REAL-002",
+                      "claim":  "The PAM intervention improved medication adherence compared with usual care.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-002-P1",
+                                           "section":  "Results",
+                                           "text":  "At the end of the trial, the biochemically validated medication adherence was improved by an average 20% (95% CI 3â€“36) daily prescribed doses in the intervention than control."
+                                       }
+                                   ],
+                      "expected_status":  "supported",
+                      "gold_rationale":  "The reported between-group result directly indicates improved biochemically validated medication adherence in the intervention group.",
+                      "review_status":  "human_reviewed"
+                  },
+                  {
+                      "id":  "REAL-003A",
+                      "source_id":  "REAL-003",
+                      "claim":  "The intervention reduced the likelihood of recurrent readmission among patients who had already been readmitted.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-003A-P1",
+                                           "section":  "Results",
+                                           "text":  "Similar proportions of patients in both arms experienced at least one 30-day readmission; however, intervention patients were less likely to have multiple 30-day readmissions (2.3% vs 5.5%; P = .08; adjusted OR, 0.40; 95% CI, 0.14-1.06). Among the subgroup of 63 readmitted patients, recurrent readmission was reduced from 40.0% vs 15.2% (P = .03; adjusted OR, 0.27; 95% CI, 0.08-0.89)."
+                                       }
+                                   ],
+                      "expected_status":  "supported",
+                      "gold_rationale":  "Among patients who had already been readmitted, the intervention group had a lower recurrent readmission rate, with a statistically significant subgroup result.",
+                      "review_status":  "human_reviewed"
+                  },
+                  {
+                      "id":  "REAL-003B",
+                      "source_id":  "REAL-003",
+                      "claim":  "The intervention significantly reduced the proportion of patients experiencing at least one 30-day readmission across the study population.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-003B-P1",
+                                           "section":  "Results",
+                                           "text":  "Similar proportions of patients in both arms experienced at least one 30-day readmission; however, intervention patients were less likely to have multiple 30-day readmissions (2.3% vs 5.5%; P = .08; adjusted OR, 0.40; 95% CI, 0.14-1.06). Among the subgroup of 63 readmitted patients, recurrent readmission was reduced from 40.0% vs 15.2% (P = .03; adjusted OR, 0.27; 95% CI, 0.08-0.89)."
+                                       }
+                                   ],
+                      "expected_status":  "contradicted",
+                      "gold_rationale":  "The claim asserts a significant reduction across the study population, but the passage reports similar proportions experiencing at least one readmission and a non-significant overall comparison for multiple readmissions.",
+                      "review_status":  "human_reviewed"
+                  },
+                  {
+                      "id":  "REAL-004",
+                      "source_id":  "REAL-004",
+                      "claim":  "The web-based intervention produced a statistically significant improvement in blood pressure control after 12 months.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-004-P1",
+                                           "section":  "Results",
+                                           "text":  "There were no differences in blood pressure control after 12 months between the intervention condition (201/282, 71.3%) and control condition (143/218, 65.6%; P=.27) groups."
+                                       }
+                                   ],
+                      "expected_status":  "contradicted",
+                      "gold_rationale":  "The claim specifically asserts statistical significance, while the reported comparison has P=.27 and is explicitly described as showing no group difference.",
+                      "review_status":  "human_reviewed"
+                  },
+                  {
+                      "id":  "REAL-005",
+                      "source_id":  "REAL-004",
+                      "claim":  "The web-based intervention had absolutely no effect on blood pressure control.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-005-P1",
+                                           "section":  "Results",
+                                           "text":  "There were no differences in blood pressure control after 12 months between the intervention condition (201/282, 71.3%) and control condition (143/218, 65.6%; P=.27) groups."
+                                       }
+                                   ],
+                      "expected_status":  "insufficient_evidence",
+                      "gold_rationale":  "A non-significant result does not establish an exactly zero effect. The passage does not establish that the intervention had absolutely no effect.",
+                      "review_status":  "human_reviewed"
+                  },
+                  {
+                      "id":  "REAL-006",
+                      "source_id":  "REAL-SOURCE-006",
+                      "claim":  "The collaborative care intervention increased the proportion of participants achieving the primary outcome compared with usual care.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-006-P1",
+                                           "section":  "Results",
+                                           "text":  "At 24 months, 71.6% of participants in the collaborative care group and 54.7% of participants in the usual care group achieved the primary composite outcome (risk difference, 16.9 percentage points; 95% CI, 8.5%-25.2%; P\u003c0.001)."
+                                       }
+                                   ],
+                      "expected_status":  "supported",
+                      "gold_rationale":  "The collaborative care group had a significantly greater proportion of participants achieving the primary composite outcome than the usual care group (71.6% vs 54.7%). The risk difference was 16.9 percentage points (95% CI, 8.5%-25.2%; P\u003c0.001), supporting the claim.",
+                      "review_status":  "human_reviewed_single_reviewer"
+                  },
+                  {
+                      "id":  "REAL-007",
+                      "source_id":  "REAL-SOURCE-006",
+                      "claim":  "The collaborative care intervention significantly improved all measured secondary cardiometabolic outcomes at 24 months.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-007-P1",
+                                           "section":  "Results",
+                                           "text":  "At 12 months, significant between-group improvements were observed in HbA1c, waist circumference, total cholesterol, and LDL cholesterol. However, no statistically significant between-group differences were observed for weight, BMI, systolic or diastolic blood pressure, triglycerides, or HDL cholesterol."
+                                       }
+                                   ],
+                      "expected_status":  "contradicted",
+                      "gold_rationale":  "The claim states that all measured secondary cardiometabolic outcomes improved significantly. However, the 12-month results show no statistically significant between-group differences for weight, BMI, systolic blood pressure, diastolic blood pressure, triglycerides, or HDL cholesterol. Although several other outcomes improved significantly, the universal claim is contradicted by these explicit exceptions.",
+                      "review_status":  "human_reviewed_single_reviewer"
+                  },
+                  {
+                      "id":  "REAL-008",
+                      "source_id":  "REAL-SOURCE-007",
+                      "claim":  "The structured education program improved HbA1c in participants with type 2 diabetes at the 12-month follow-up.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-008-P1",
+                                           "section":  "Results",
+                                           "text":  "As opposed to the control group, the primary outcomes of HbA1c in the intervention group were improved obviously in the 12th month during the 12-month follow-up (âˆ’1.13%, P \u003c 0.001)."
+                                       }
+                                   ],
+                      "expected_status":  "supported",
+                      "gold_rationale":  "The passage reports an improvement in HbA1c of 1.13 percentage points with a statistically significant result.",
+                      "review_status":  "human_reviewed_single_reviewer"
+                  },
+                  {
+                      "id":  "REAL-009",
+                      "source_id":  "REAL-SOURCE-007",
+                      "claim":  "The structured education program significantly improved all measured secondary outcomes at 12 months.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-009-P1",
+                                           "section":  "Results",
+                                           "text":  "The secondary outcomes (ie, waist circumference, total cholesterol, low-density lipoprotein cholesterol, diabetes self-efficacy, diabetes self-management behaviors, diabetes knowledge and diabetes distress) were improved significantly in the intervention group as compared with the control group in the 12th month during the 12-month follow-up. The non-significant difference in the secondary outcomes (ie, systolic pressure, diastolic pressure, triglycerides and high-density lipoprotein cholesterol) was identified between the two groups in the 12th month during the 12-month follow-up (P \u003e 0.05)."
+                                       }
+                                   ],
+                      "expected_status":  "contradicted",
+                      "gold_rationale":  "The claim asserts that all measured secondary outcomes improved significantly. However, the passage explicitly reports non-significant between-group differences for systolic pressure, diastolic pressure, triglycerides and HDL cholesterol, contradicting the universal claim.",
+                      "review_status":  "human_reviewed"
+                  },
+                  {
+                      "id":  "REAL-010",
+                      "source_id":  "REAL-SOURCE-008",
+                      "claim":  "The SMS intervention reduced progression to type 2 diabetes specifically among participants in India.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-010-P1",
+                                           "section":  "Results",
+                                           "text":  "There was no clear evidence of differential effects of the intervention by country or sex (tests of multiplicative interaction: randomised group Ã— country: p = 0.33; randomised group Ã— sex: p = 0.12)."
+                                       }
+                                   ],
+                      "expected_status":  "insufficient_evidence",
+                      "gold_rationale":  "The passage reports no clear evidence that intervention effects differed by country. It therefore does not establish that the SMS intervention specifically reduced progression to type 2 diabetes among participants in India. It also does not establish the absence of an intervention effect in India.",
+                      "review_status":  "human_reviewed_single_reviewer"
+                  },
+                  {
+                      "id":  "REAL-011",
+                      "source_id":  "REAL-SOURCE-009",
+                      "claim":  "The CLIP intervention significantly reduced the primary composite of maternal, fetal and newborn mortality and major morbidity.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-011-P1",
+                                           "section":  "Results",
+                                           "text":  "The primary outcome did not differ between intervention and control arms (adjusted odds ratio 0.92 [95% confidence interval 0.74, 1.15]; p = 0.47)."
+                                       }
+                                   ],
+                      "expected_status":  "contradicted",
+                      "gold_rationale":  "The claim asserts a significant reduction in the primary composite outcome, but the paper explicitly reports no difference between groups and a non-significant result.",
+                      "review_status":  "human_reviewed_single_reviewer"
+                  },
+                  {
+                      "id":  "REAL-012",
+                      "source_id":  "REAL-SOURCE-010",
+                      "claim":  "The SimCard intervention improved cardiovascular risk management across all measured lifestyle and clinical outcomes.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-012-P1",
+                                           "section":  "Results",
+                                           "text":  "In the combined analyses, aspirin use increased significantly (net difference 17.1%, P\u003c0.001), and mean systolic blood pressure decreased significantly (-2.7 mmHg, P=0.04). However, no significant changes were observed in the measured lifestyle factors, including tobacco use and awareness of the harms of a high-salt diet."
+                                       }
+                                   ],
+                      "expected_status":  "contradicted",
+                      "gold_rationale":  "The claim asserts that cardiovascular risk management improved across all measured lifestyle and clinical outcomes. However, the passage reports no significant changes in tobacco use or knowledge of the harmful effects of high salt intake. These explicit exceptions contradict the universal claim.",
+                      "review_status":  "human_reviewed_single_reviewer"
+                  },
+                  {
+                      "id":  "REAL-013",
+                      "source_id":  "REAL-SOURCE-010",
+                      "claim":  "The SimCard intervention significantly reduced systolic blood pressure in both China and India.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-013-P1",
+                                           "section":  "Results",
+                                           "text":  "There was a significant net reduction in mean SBP in China (âˆ’4.1 mmHg, P=0.006) but a non-significant decline in India."
+                                       }
+                                   ],
+                      "expected_status":  "contradicted",
+                      "gold_rationale":  "The claim asserts significant reductions in both countries, while the passage reports a significant reduction only in China and a non-significant decline in India.",
+                      "review_status":  "human_reviewed_single_reviewer"
+                  },
+                  {
+                      "id":  "REAL-014",
+                      "source_id":  "REAL-SOURCE-010",
+                      "claim":  "The SimCard intervention reduced cardiovascular mortality among high-risk participants.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-014-P1",
+                                           "section":  "Discussion",
+                                           "text":  "Larger trials in more places are needed to ascertain potential impacts on mortality and morbidity outcomes."
+                                       }
+                                   ],
+                      "expected_status":  "insufficient_evidence",
+                      "gold_rationale":  "The passage explicitly indicates that the impact on mortality and morbidity requires further investigation and does not establish a mortality reduction.",
+                      "review_status":  "human_reviewed_single_reviewer"
+                  },
+                  {
+                      "id":  "REAL-015",
+                      "source_id":  "REAL-SOURCE-010",
+                      "claim":  "The SimCard intervention improved medication use and blood pressure management, but did not establish improvements in every measured lifestyle behavior.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-015-P1",
+                                           "section":  "Results",
+                                           "text":  "The intervention group had a 25.5% (P\u003c0.001) higher net increase in the primary outcome of the proportion of patient-reported anti-hypertensive medication use pre-and-post intervention. There was a significant net reduction in mean SBP in China (âˆ’4.1 mmHg, P=0.006) but a non-significant decline in India. We did not observe any change in tobacco use or knowledge on harmful effects of high salt intake in the combined results."
+                                       }
+                                   ],
+                      "expected_status":  "partially_supported",
+                      "gold_rationale":  "The intervention improved antihypertensive medication use. Systolic blood pressure decreased significantly in China but not in India. Additionally, no significant improvements were observed in the measured lifestyle factors. Therefore, the claim is only partially supported.",
+                      "review_status":  "human_reviewed_single_reviewer"
+                  },
+                  {
+                      "id":  "REAL-016",
+                      "source_id":  "REAL-SOURCE-011",
+                      "claim":  "The ACS QUIK intervention improved both primary clinical outcomes and several hospital care-process measures.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-016-P1",
+                                           "section":  "Results",
+                                           "text":  "The primary composite outcome was observed in 5.3% of the intervention participants and 6.4% of the control participants. The difference did not reach statistical significance after adjustment for cluster and temporal trends. Optimal in-hospital medication was higher in the intervention group (35.8% vs 31.7%; primary analysis odds ratio 1.45, 95% CI 1.28-1.64)."
+                                       }
+                                   ],
+                      "expected_status":  "partially_supported",
+                      "gold_rationale":  "The care-process measure improved, but the primary clinical composite outcome did not show a statistically significant difference.",
+                      "review_status":  "human_reviewed_single_reviewer"
+                  },
+                  {
+                      "id":  "REAL-017",
+                      "source_id":  "REAL-SOURCE-011",
+                      "claim":  "The ACS QUIK intervention significantly reduced 30-day major adverse cardiovascular events.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-017-P1",
+                                           "section":  "Results",
+                                           "text":  "The 30-day composite event rates were 6.4% in the control phase and 5.3% in the intervention phase, a difference that did not reach statistical significance after adjustment for cluster and temporal trends."
+                                       }
+                                   ],
+                      "expected_status":  "contradicted",
+                      "gold_rationale":  "The claim specifically asserts a statistically significant reduction, whereas the paper explicitly reports that the adjusted difference did not reach statistical significance.",
+                      "review_status":  "human_reviewed_single_reviewer"
+                  },
+                  {
+                      "id":  "REAL-018",
+                      "source_id":  "REAL-SOURCE-011",
+                      "claim":  "The ACS QUIK intervention completely eliminated 30-day reinfarction events.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-018-P1",
+                                           "section":  "Results",
+                                           "text":  "30-day reinfarction occurred in 121 control participants (1.2%) and 135 intervention participants (1.2%); the primary analysis odds ratio was 1.39 (95% CI, 0.87-2.22)."
+                                       }
+                                   ],
+                      "expected_status":  "contradicted",
+                      "gold_rationale":  "Reinfarction events occurred in both groups, directly contradicting the claim that the intervention eliminated them.",
+                      "review_status":  "human_reviewed_single_reviewer"
+                  },
+                  {
+                      "id":  "REAL-019",
+                      "source_id":  "REAL-SOURCE-011",
+                      "claim":  "The ACS QUIK intervention reduced 30-day mortality compared with usual care.",
+                      "passages":  [
+                                       {
+                                           "passage_id":  "REAL-019-P1",
+                                           "section":  "Results",
+                                           "text":  "The primary analysis odds ratio for 30-day mortality was 0.94 (95% CI, 0.74-1.19)."
+                                       }
+                                   ],
+                      "expected_status":  "insufficient_evidence",
+                      "gold_rationale":  "The confidence interval includes 1, so the passage does not establish a statistically significant mortality reduction. It also does not prove the absence of an effect.",
+                      "review_status":  "human_reviewed_single_reviewer"
+                  }
+              ]
+}
