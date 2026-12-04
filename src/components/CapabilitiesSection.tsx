@@ -60,7 +60,7 @@ function CapabilitiesSection() {
 
         <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {capabilities.map(({ icon: Icon, number, title, description, detail }, index) => (
-            <article key={number} className="bq-capability-card group rounded-2xl border p-5 sm:p-6" style={{ animationDelay: `${index * 45}ms` }}>
+            <article key={number} className="bq-capability-card rounded-2xl border p-5 sm:p-6" style={{ animationDelay: `${index * 45}ms` }}>
               <div className="flex items-center justify-between">
                 <span className="bq-capability-icon inline-flex h-10 w-10 items-center justify-center rounded-xl"><Icon size={18} strokeWidth={1.7} /></span>
                 <span className="bq-section-index">{number}</span>
@@ -69,7 +69,6 @@ function CapabilitiesSection() {
               <p className="bq-section-copy mt-3 min-h-[72px] text-[13px] leading-6">{description}</p>
               <div className="mt-5 flex items-center justify-between border-t pt-4">
                 <span className="bq-eyebrow">{detail}</span>
-                <ArrowUpRight size={15} className="bq-card-arrow transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" />
               </div>
             </article>
           ))}
