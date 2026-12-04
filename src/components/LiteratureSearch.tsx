@@ -17,6 +17,7 @@ import type {
 } from '../lib/pubmed'
 
 import { supabase } from '../lib/supabase'
+import { API_URL } from '../lib/apiConfig'
 import PaperEvidencePanel from './PaperEvidencePanel'
 
 type Project = {
@@ -430,7 +431,7 @@ export default function LiteratureSearch() {
 
     try {
       const response = await fetch(
-        `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/ai/analyze-paper`,
+        `${API_URL}/api/ai/analyze-paper`,
         {
           method: 'POST',
           headers: {
@@ -486,7 +487,7 @@ export default function LiteratureSearch() {
 
     try {
       const response = await fetch(
-        `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/ai/research-plan`,
+        `${API_URL}/api/ai/research-plan`,
         {
           method: 'POST',
           signal: AbortSignal.timeout(60000),
