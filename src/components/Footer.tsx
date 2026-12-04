@@ -16,7 +16,7 @@ function Footer() {
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-3 text-[13px]">
             <a href="#workflow" className="bq-nav-link">How it works</a>
-            <a href="mailto:hello@bioquery.ai" className="bq-nav-link inline-flex items-center gap-1">Contact <ArrowUpRight size={13} /></a>
+            <a href="mailto:shriyasharma.ina@gmail.com" className="bq-nav-link inline-flex items-center gap-1">Contact <ArrowUpRight size={13} /></a>
             <a href="/workspace" className="bq-nav-link">Workspace</a>
           </div>
         </div>
