@@ -8,6 +8,7 @@ import ResearchWorkspace from '../components/ResearchWorkspace'
 import SavedPapers from '../components/SavedPapers'
 
 import { getCurrentUser, signOut } from '../lib/auth'
+import ThemeToggle from '../components/ThemeToggle'
 
 function WorkspacePage() {
   const [userName, setUserName] = useState('Researcher')
@@ -76,7 +77,8 @@ function WorkspacePage() {
             </span>
           </button>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <ThemeToggle />
             <div className="hidden text-right sm:block">
               <p className="text-[12px] font-semibold text-[#17301c]">
                 {userName}
