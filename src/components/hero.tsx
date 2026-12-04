@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUpRight, BookOpen, Search, Sparkles } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Search, Sparkles } from 'lucide-react'
 
 function Hero() {
   return (
