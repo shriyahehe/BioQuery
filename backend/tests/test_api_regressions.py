@@ -177,7 +177,22 @@ def test_full_text_rejects_linksets_without_pmc_records(monkeypatch):
     assert "no linked pmc" in response.json()["error"].lower()
 
 
-def test_pdf_upload_rejects_non_pdf_extension_before_reading():
+@pytest.fixture
+def authenticated_upload():
+    main.app.dependency_overrides[main.require_authenticated_user] = lambda: {"id": "test-user"}
+    yield
+    main.app.dependency_overrides.pop(main.require_authenticated_user, None)
+
+
+def test_pdf_upload_requires_a_valid_session():
+    response = client.post(
+        "/api/papers/upload-pdf",
+        files={"file": ("paper.pdf", b"%PDF-1.7", "application/pdf")},
+    )
+    assert response.status_code == 401
+
+
+def test_pdf_upload_rejects_non_pdf_extension_before_reading(authenticated_upload):
     response = client.post(
         "/api/papers/upload-pdf",
         files={"file": ("paper.txt", b"not a pdf", "text/plain")},
@@ -185,7 +200,7 @@ def test_pdf_upload_rejects_non_pdf_extension_before_reading():
     assert response.status_code == 415
 
 
-def test_pdf_upload_rejects_payload_over_size_limit():
+def test_pdf_upload_rejects_payload_over_size_limit(authenticated_upload):
     response = client.post(
         "/api/papers/upload-pdf",
         files={"file": ("paper.pdf", b"%PDF-" + b"x" * main.MAX_PDF_BYTES, "application/pdf")},

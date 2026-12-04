@@ -125,6 +125,12 @@ def test_pmc_full_text_endpoint_reports_unavailable_article(monkeypatch):
 
 
 def test_pdf_upload_endpoint_extracts_text(monkeypatch):
+    monkeypatch.setitem(
+        main.app.dependency_overrides,
+        main.require_authenticated_user,
+        lambda: {"id": "test-user"},
+    )
+
     class FakePage:
         def extract_text(self):
             return "Uploaded evidence passage."

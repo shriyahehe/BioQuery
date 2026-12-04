@@ -553,7 +553,10 @@ async def get_pubmed_full_text(pmid: str) -> dict[str, Any]:
 
 
 @app.post("/api/papers/upload-pdf")
-async def upload_paper_pdf(file: UploadFile = File(...)) -> dict[str, Any]:
+async def upload_paper_pdf(
+    file: UploadFile = File(...),
+    _authenticated_user: dict[str, Any] = Depends(require_authenticated_user),
+) -> dict[str, Any]:
     """Extract text from an uploaded PDF and preserve page-level locators."""
     filename = file.filename or "uploaded-paper.pdf"
     if not filename.lower().endswith(".pdf"):
