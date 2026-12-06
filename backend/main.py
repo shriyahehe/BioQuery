@@ -628,6 +628,7 @@ async def upload_dataset(
                     content_type=content_type,
                     client=client,
                 )
+                object_uploaded = True
             except (StorageProviderError, ValueError) as exc:
                 raise HTTPException(status_code=502, detail="Could not store the dataset artifact.") from exc
 
@@ -665,6 +666,7 @@ async def upload_dataset(
                     headers=_supabase_user_headers(token),
                 )
                 raise HTTPException(status_code=502, detail="Could not register the dataset file version.")
+            version_created = True
 
         version_rows = version_response.json()
         return {
@@ -673,6 +675,26 @@ async def upload_dataset(
             "storage": {"bucket": DATASET_STORAGE_BUCKET, "private": True},
         }
     except HTTPException:
+        if dataset_id and not version_created:
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=3.0)) as cleanup_client:
+                    if object_uploaded and storage_key:
+                        from computational_engine.storage.supabase_storage import delete_dataset_object
+                        await delete_dataset_object(
+                            supabase_url=SUPABASE_URL,
+                            publishable_key=SUPABASE_PUBLISHABLE_KEY,
+                            access_token=token,
+                            user_id=user_id,
+                            object_key=storage_key,
+                            client=cleanup_client,
+                        )
+                    await cleanup_client.delete(
+                        f"{SUPABASE_URL}/rest/v1/datasets",
+                        params={"id": f"eq.{dataset_id}"},
+                        headers=_supabase_user_headers(token),
+                    )
+            except Exception as cleanup_exc:
+                logger.error("Dataset upload rollback failed for %s: %s", dataset_id, cleanup_exc)
         raise
     except (httpx.TimeoutException, httpx.NetworkError) as exc:
         logger.warning("Dataset upload request failed: %s", exc)
