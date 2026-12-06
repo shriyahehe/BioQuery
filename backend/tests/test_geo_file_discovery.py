@@ -37,3 +37,10 @@ async def test_list_geo_files_prioritizes_series_matrix_and_excludes_raw_reads()
     assert result["files"][0]["filename"] == "GSE12345_series_matrix.txt.gz"
     assert result["files"][0]["file_type"] == "series_matrix"
     assert result["files"][1]["filename"] == "processed_counts.tsv.gz"
+
+
+
+def test_geo_file_discovery_requires_series_accession():
+    from computational_engine.common.contracts import ContractError
+    with pytest.raises(ContractError, match="GSE series"):
+        geo_series_directory("GSM12345")
