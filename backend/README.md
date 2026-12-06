@@ -76,3 +76,14 @@ The previous Express implementation is retained temporarily for rollback. Do not
 ## AI endpoint authentication
 
 Configure `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (or legacy `SUPABASE_ANON_KEY`) in the Render environment. All `/api/ai/*` endpoints validate the caller's bearer access token against Supabase Auth and reject missing or invalid sessions. Use only the public publishable/anon key, never a service-role key.
+
+
+## Biological data discovery endpoints
+
+- `GET /api/biological/geo?q=breast%20cancer&limit=10` searches NCBI GEO study metadata.
+- `GET /api/biological/uniprot?q=TP53&limit=10` searches UniProtKB protein records.
+- `GET /api/biological/pdb?q=p53&limit=10` searches RCSB PDB experimental structures.
+
+Responses include repository provenance and stable accession/structure links.
+The endpoints are deliberately metadata-only and do not download GEO matrices.
+Requests use explicit timeouts and a maximum page size of 25 records.
