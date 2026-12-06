@@ -23,6 +23,13 @@ from evidence import (
     validate_evidence_citations,
 )
 from trends import analyse_publication_trend
+from biological_data import (
+    ProviderError,
+    search_geo,
+    search_pdb,
+    search_uniprot,
+)
+
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -387,6 +394,52 @@ async def search_pubmed(q: str = Query(default="", min_length=1)) -> dict[str, A
     result = {"count": len(papers), "papers": papers}
     cache_set(cache_key, result, PUBMED_SEARCH_TTL_SECONDS)
     return result
+
+
+
+@app.get("/api/biological/geo")
+async def search_geo_datasets(
+    q: str = Query(default="", min_length=1, max_length=200),
+    limit: int = Query(default=10, ge=1, le=25),
+) -> dict[str, Any]:
+    """Discover NCBI GEO studies. Returns study metadata, not expression data."""
+    try:
+        return await search_geo(q, limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ProviderError as exc:
+        logger.warning("GEO provider request failed: %s", exc)
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/biological/uniprot")
+async def search_uniprot_entries(
+    q: str = Query(default="", min_length=1, max_length=200),
+    limit: int = Query(default=10, ge=1, le=25),
+) -> dict[str, Any]:
+    """Search UniProtKB protein records."""
+    try:
+        return await search_uniprot(q, limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ProviderError as exc:
+        logger.warning("UniProt provider request failed: %s", exc)
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/biological/pdb")
+async def search_pdb_structures(
+    q: str = Query(default="", min_length=1, max_length=200),
+    limit: int = Query(default=10, ge=1, le=25),
+) -> dict[str, Any]:
+    """Search RCSB PDB experimental structure records."""
+    try:
+        return await search_pdb(q, limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ProviderError as exc:
+        logger.warning("RCSB PDB provider request failed: %s", exc)
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @app.get("/api/intelligence/trends")
