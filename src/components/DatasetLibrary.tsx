@@ -149,6 +149,7 @@ function DatasetLibrary() {
       )
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || payload.detail || 'GEO ingestion failed.')
+      setLastPreview(payload.preview ?? null)
       setNotice(
         `Stored ${payload.ingestion.filename} (${(payload.ingestion.size_bytes / 1024 / 1024).toFixed(2)} MB). SHA-256 verified.`,
       )
