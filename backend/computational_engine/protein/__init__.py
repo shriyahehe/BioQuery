@@ -1,1 +1,1 @@
-"""Protein sequence analysis pipelines."""
+"""Protein sequence analysis pipelines and provenance adapters."""
