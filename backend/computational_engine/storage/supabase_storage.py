@@ -5,6 +5,7 @@ No service-role credential is used or accepted by this module.
 """
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 import re
 from typing import AsyncIterator
@@ -41,7 +42,7 @@ def _headers(publishable_key: str, access_token: str) -> dict[str, str]:
 
 
 async def _file_chunks(path: Path) -> AsyncIterator[bytes]:
-    handle = await __import__("asyncio").to_thread(path.open, "rb")
+    handle = await asyncio.to_thread(path.open, "rb")
     try:
         while True:
             chunk = await __import__("asyncio").to_thread(handle.read, CHUNK_SIZE)
