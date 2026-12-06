@@ -10,6 +10,8 @@ def test_inspect_geo_matrix_returns_bounded_preview_and_quality_metrics(tmp_path
     payload = (
         "!Series_title\tExample study\n"
         "!Sample_geo_accession\tGSM1\tGSM2\n"
+        "!Sample_title\tControl sample\tTreated sample\n"
+        "!Sample_characteristics_ch1\tcondition: control\tcondition: treated\n"
         "!series_matrix_table_begin\n"
         "ID_REF\tGSM1\tGSM2\n"
         "GENE1\t1.2\t2.4\n"
@@ -26,7 +28,9 @@ def test_inspect_geo_matrix_returns_bounded_preview_and_quality_metrics(tmp_path
     assert result["sample_count"] == 2
     assert result["numeric_cells"] == 5
     assert result["missing_cells"] == 1
-    assert result["metadata_fields"] == ["!Sample_geo_accession", "!Series_title"]
+    assert "!Sample_geo_accession" in result["metadata_fields"]
+    assert result["sample_metadata_preview"][0]["sample_accession"] == "GSM1"
+    assert result["sample_metadata_preview"][1]["characteristics"]["!Sample_characteristics_ch1"] == "condition: treated"
     assert result["preview_rows"][0] == ["GENE1", "1.2", "2.4"]
     assert "not assumed to be raw counts" in result["interpretation_warning"]
 
