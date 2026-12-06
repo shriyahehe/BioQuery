@@ -669,6 +669,12 @@ async def upload_dataset(
                 )
                 raise HTTPException(status_code=502, detail="Could not register the dataset file version.")
             version_created = True
+            await client.patch(
+                f"{SUPABASE_URL}/rest/v1/datasets",
+                params={"id": f"eq.{dataset_id}"},
+                headers=_supabase_user_headers(token),
+                json={"lifecycle": "available", "metadata": {"uploaded_filename": filename}},
+            )
 
         version_rows = version_response.json()
         return {
@@ -832,7 +838,7 @@ async def ingest_geo_dataset(
     object_uploaded = False
     version_created = False
     try:
-        with tempfile.NamedTemporaryFile(prefix="bioquery-geo-", suffix=".download", delete=False) as handle:
+        with tempfile.NamedTemporaryFile(prefix="bioquery-geo-", suffix=".gz" if filename.lower().endswith(".gz") else (Path(filename).suffix or ".data"), delete=False) as handle:
             temp_path = Path(handle.name)
         version = await download_geo_processed_file(
             reference.accession,
