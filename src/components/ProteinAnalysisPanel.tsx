@@ -11,7 +11,6 @@ import {
   FlaskConical,
   Loader2,
   Microscope,
-  RotateCcw,
 } from 'lucide-react'
 
 import { authenticatedApiFetch } from '../api'
