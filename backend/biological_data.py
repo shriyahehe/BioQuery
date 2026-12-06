@@ -1,12 +1,11 @@
 """Read-only clients for public biological data repositories.
 
-This module deliberately retrieves discovery metadata only. It does not download
-large expression matrices or infer biological results. Provider-specific response
-formats are normalized into stable, source-attributed records for BioQuery.
+Discovery responses are metadata only. This module does not download large
+expression matrices or infer biological results.
 """
 from __future__ import annotations
 
-import re
+import asyncio
 from typing import Any
 from urllib.parse import quote
 
@@ -15,6 +14,7 @@ import httpx
 DEFAULT_TIMEOUT = httpx.Timeout(connect=5.0, read=20.0, write=10.0, pool=5.0)
 MAX_RESULTS = 25
 RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
+USER_AGENT = "BioQuery/1.0 (public research data client)"
 
 
 class ProviderError(RuntimeError):
@@ -37,18 +37,14 @@ def _nonempty(value: str, field: str, max_length: int = 200) -> str:
 
 
 async def _get_json(url: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-    """GET JSON with bounded transient retries and a strict timeout."""
+    """GET JSON with bounded retries, explicit timeouts, and a stable user agent."""
+    last_error: Exception | None = None
     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT, follow_redirects=True) as client:
-        last_error: Exception | None = None
         for attempt in range(3):
             try:
-                response = await client.get(
-                    url,
-                    params=params,
-                    headers={"User-Agent": "BioQuery/1.0 (public research data client)"},
-                )
+                response = await client.get(url, params=params, headers={"User-Agent": USER_AGENT})
                 if response.status_code in RETRYABLE_STATUSES and attempt < 2:
-                    await __import__("asyncio").sleep(0.5 * (2 ** attempt))
+                    await asyncio.sleep(0.5 * (2 ** attempt))
                     continue
                 response.raise_for_status()
                 payload = response.json()
@@ -60,16 +56,12 @@ async def _get_json(url: str, params: dict[str, Any] | None = None) -> dict[str,
                 if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code not in RETRYABLE_STATUSES:
                     break
                 if attempt < 2:
-                    await __import__("asyncio").sleep(0.5 * (2 ** attempt))
-        raise ProviderError("The biological data provider is temporarily unavailable.") from last_error
+                    await asyncio.sleep(0.5 * (2 ** attempt))
+    raise ProviderError("The biological data provider is temporarily unavailable.") from last_error
 
 
 async def search_geo(query: str, limit: int = 10) -> dict[str, Any]:
-    """Search GEO DataSets and return study-level metadata.
-
-    GEO's public E-utilities endpoint is used for discovery. This function does
-    not fetch supplementary files or expression matrices.
-    """
+    """Search NCBI GEO DataSets and return experiment-level metadata only."""
     term = _nonempty(query, "query")
     count = _bounded_limit(limit)
     search = await _get_json(
@@ -93,8 +85,9 @@ async def search_geo(query: str, limit: int = 10) -> dict[str, Any]:
         accession = item.get("accession") or item.get("gds")
         if not accession:
             continue
+        accession = str(accession)
         studies.append({
-            "accession": str(accession),
+            "accession": accession,
             "title": item.get("title"),
             "summary": item.get("summary"),
             "organism": item.get("taxon"),
@@ -103,7 +96,7 @@ async def search_geo(query: str, limit: int = 10) -> dict[str, Any]:
             "samples": item.get("n_samples"),
             "publication_date": item.get("pdat"),
             "source": "NCBI GEO",
-            "source_url": f"https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={quote(str(accession))}",
+            "source_url": f"https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={quote(accession)}",
         })
     return {"count": len(studies), "studies": studies, "source": "NCBI GEO", "query": term}
 
@@ -118,7 +111,7 @@ async def search_uniprot(query: str, limit: int = 10) -> dict[str, Any]:
             "query": term,
             "format": "json",
             "size": count,
-            "fields": "accession,id,protein_name,organism_name,gene_names, Function",
+            "fields": "accession,id,protein_name,organism_name,gene_names,cc_function",
         },
     )
     records = payload.get("results", [])
@@ -129,21 +122,18 @@ async def search_uniprot(query: str, limit: int = 10) -> dict[str, Any]:
         accession = item.get("primaryAccession")
         if not accession:
             continue
-        protein_desc = item.get("proteinDescription", {})
-        recommended = protein_desc.get("recommendedName", {})
+        recommended = item.get("proteinDescription", {}).get("recommendedName", {})
         full_name = recommended.get("fullName", {}).get("value")
         organism = item.get("organism", {})
-        genes = item.get("genes", [])
-        gene_names = []
-        for gene in genes:
-            name = gene.get("geneName", {}).get("value")
-            if name:
-                gene_names.append(name)
-        comments = item.get("comments", [])
+        gene_names = [
+            gene.get("geneName", {}).get("value")
+            for gene in item.get("genes", [])
+            if gene.get("geneName", {}).get("value")
+        ]
         function = next(
             (
                 comment.get("texts", [{}])[0].get("value")
-                for comment in comments
+                for comment in item.get("comments", [])
                 if comment.get("commentType") == "FUNCTION" and comment.get("texts")
             ),
             None,
@@ -162,14 +152,9 @@ async def search_uniprot(query: str, limit: int = 10) -> dict[str, Any]:
 
 
 async def search_pdb(query: str, limit: int = 10) -> dict[str, Any]:
-    """Search RCSB PDB for experimentally archived macromolecular structures."""
+    """Search RCSB PDB and return archived experimental entry metadata."""
     term = _nonempty(query, "query")
     count = _bounded_limit(limit)
-    payload = await _get_json(
-        "https://search.rcsb.org/rcsbsearch/v2/query",
-        params=None,
-    ) if False else None
-    # RCSB expects a structured JSON POST body, handled separately from GET APIs.
     request_body = {
         "query": {
             "type": "terminal",
@@ -178,7 +163,7 @@ async def search_pdb(query: str, limit: int = 10) -> dict[str, Any]:
         },
         "return_type": "entry",
         "request_options": {
-            "paginate": {"start": 0, " rows": count, "rows": count},
+            "paginate": {"start": 0, "rows": count},
             "results_content_type": ["experimental"],
         },
     }
@@ -187,7 +172,7 @@ async def search_pdb(query: str, limit: int = 10) -> dict[str, Any]:
             response = await client.post(
                 "https://search.rcsb.org/rcsbsearch/v2/query",
                 json=request_body,
-                headers={"User-Agent": "BioQuery/1.0 (public research data client)"},
+                headers={"User-Agent": USER_AGENT},
             )
             if response.status_code == 204:
                 return {"count": 0, "structures": [], "source": "RCSB PDB", "query": term}
@@ -204,12 +189,6 @@ async def search_pdb(query: str, limit: int = 10) -> dict[str, Any]:
     if not identifiers:
         return {"count": 0, "structures": [], "source": "RCSB PDB", "query": term}
 
-    data_payload = await _get_json(
-        "https://data.rcsb.org/rest/v1/core/entry/" + quote(identifiers[0])
-    ) if len(identifiers) == 1 else None
-    structures = []
-    # Search results already provide identifiers; fetch entry metadata concurrently.
-    import asyncio
     async def fetch_entry(identifier: str) -> dict[str, Any] | None:
         try:
             entry = await _get_json(
@@ -218,19 +197,22 @@ async def search_pdb(query: str, limit: int = 10) -> dict[str, Any]:
         except ProviderError:
             return None
         struct = entry.get("struct", {})
-        title = struct.get("title")
-        exptl = entry.get("exptl", [])
         methods = sorted({
             method.get("method")
-            for method in exptl
+            for method in entry.get("exptl", [])
             if isinstance(method, dict) and method.get("method")
         })
+        pdb_id = identifier.upper()
         return {
-            "pdb_id": identifier.upper(),
-            "title": title,
+            "pdb_id": pdb_id,
+            "title": struct.get("title"),
             "experimental_methods": methods,
             "source": "RCSB PDB",
-            "source_url": f"https://www.rcsb.org/structure/{quote(identifier.upper())}",
+            "source_url": f"https://www.rcsb.org/structure/{quote(pdb_id)}",
         }
-    structures = [item for item in await asyncio.gather(*(fetch_entry(i) for i in identifiers)) if item]
+
+    structures = [
+        item for item in await asyncio.gather(*(fetch_entry(identifier) for identifier in identifiers))
+        if item is not None
+    ]
     return {"count": len(structures), "structures": structures, "source": "RCSB PDB", "query": term}
