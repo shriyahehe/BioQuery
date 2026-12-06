@@ -65,3 +65,10 @@ From the `backend` directory:
 pip install -r requirements-dev.txt
 pytest -q tests/test_protein_sequence.py tests/test_uniprot_pipeline.py tests/test_protein_provenance.py
 ```
+
+
+## RCSB PDB structure metadata
+
+`get_structure_metadata("1TUP")` validates a four-character PDB identifier and retrieves entry metadata plus up to ten polymer-entity summaries from the RCSB Data API. The response includes title, experimental methods, reported resolution when available, deposition/release dates, entity descriptions, polymer types, sequence lengths, author chain identifiers, organism names, and the source URL.
+
+The authenticated application API exposes the same lookup at `GET /api/biological/pdb/{pdb_id}`. This is metadata discovery only: it does not download coordinate files, calculate structural quality metrics, or predict protein function. Missing polymer-entity responses are omitted while entry-level provider failures are surfaced.

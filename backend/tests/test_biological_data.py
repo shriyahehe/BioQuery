@@ -176,3 +176,28 @@ def test_biological_routes_call_provider_clients(monkeypatch, path):
 def test_biological_routes_validate_query_and_limit(path):
     response = client.get(path)
     assert response.status_code == 422
+
+
+def test_pdb_structure_detail_route_returns_metadata(monkeypatch):
+    async def fake_metadata(pdb_id):
+        assert pdb_id == "1TUP"
+        return {
+            "pdb_id": "1TUP",
+            "title": "Example structure",
+            "experimental_methods": ["X-RAY DIFFRACTION"],
+            "resolution_angstrom": 2.1,
+            "polymer_entities": [],
+            "source": "RCSB PDB",
+        }
+
+    monkeypatch.setattr(main, "get_structure_metadata", fake_metadata)
+    response = client.get("/api/biological/pdb/1tup")
+
+    assert response.status_code == 200
+    assert response.json()["pdb_id"] == "1TUP"
+    assert response.json()["resolution_angstrom"] == 2.1
+
+
+def test_pdb_structure_detail_route_rejects_invalid_identifier():
+    response = client.get("/api/biological/pdb/not-a-pdb-id")
+    assert response.status_code == 400

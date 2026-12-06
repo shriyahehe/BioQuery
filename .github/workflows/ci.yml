@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, phase1-computational-foundation, feature/protein-provenance-manifest]
+    branches: [main, phase1-computational-foundation, feature/protein-provenance-manifest, feature/rcsb-protein-structure-metadata]
 
 permissions:
   contents: read
