@@ -117,8 +117,8 @@ def inspect_geo_series_matrix(
 
     if header is None or row_count == 0:
         raise MatrixValidationError("The selected file does not contain a non-empty expression matrix.")
-    total_values = numeric_values + non_numeric_values + missing_values
-    numeric_fraction = numeric_values / total_values if total_values else 0.0
+    observed_values = numeric_values + non_numeric_values
+    numeric_fraction = numeric_values / observed_values if observed_values else 0.0
     if numeric_fraction < 0.95:
         raise MatrixValidationError(
             "At least 95% of non-missing expression cells must be numeric for this preview validator."
