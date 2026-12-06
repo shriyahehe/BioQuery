@@ -42,6 +42,10 @@ from computational_engine.protein.uniprot import (
     UniProtProviderError,
     analyze_uniprot_accession,
 )
+from computational_engine.protein.structure import (
+    RCSBProviderError,
+    get_structure_metadata,
+)
 
 
 load_dotenv()
@@ -456,6 +460,20 @@ async def search_pdb_structures(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ProviderError as exc:
         logger.warning("RCSB PDB provider request failed: %s", exc)
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/biological/pdb/{pdb_id}")
+async def get_pdb_structure(
+    pdb_id: str,
+) -> dict[str, Any]:
+    """Retrieve detailed RCSB PDB entry and polymer-entity metadata."""
+    try:
+        return await get_structure_metadata(pdb_id)
+    except ContractError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RCSBProviderError as exc:
+        logger.warning("RCSB PDB metadata request failed: %s", exc)
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
