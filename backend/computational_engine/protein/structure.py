@@ -6,7 +6,6 @@ coordinates, calculate structural quality, or infer biological function.
 from __future__ import annotations
 
 import asyncio
-import re
 from typing import Any
 from urllib.parse import quote
 
@@ -16,7 +15,6 @@ from computational_engine.common.contracts import ContractError, DatasetReferenc
 
 RCSB_ENTRY_URL = "https://data.rcsb.org/rest/v1/core/entry/{pdb_id}"
 RCSB_POLYMER_ENTITY_URL = "https://data.rcsb.org/rest/v1/core/polymer_entity/{pdb_id}/{entity_id}"
-PDB_ID_PATTERN = re.compile(r"^[0-9][A-Z0-9]{3}$")
 MAX_POLYMER_ENTITIES = 10
 TIMEOUT = httpx.Timeout(connect=5.0, read=20.0, write=10.0, pool=5.0)
 USER_AGENT = "BioQuery/1.0 (RCSB PDB structure metadata)"
@@ -95,9 +93,7 @@ async def get_structure_metadata(pdb_id: str) -> dict[str, Any]:
     async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True) as client:
         entry = await _get_json(client, RCSB_ENTRY_URL.format(pdb_id=quote(normalized_id)))
         identifiers = entry.get("rcsb_entry_container_identifiers", {})
-        entity_ids = None if isinstance(identifiers, dict) else None
-        if entity_ids is None and isinstance(identifiers, dict):
-            entity_ids = identifiers.get("polymer_entity_ids", [])
+        entity_ids = identifiers.get("polymer_entity_ids", []) if isinstance(identifiers, dict) else []
         if not isinstance(entity_ids, list):
             entity_ids = []
         entity_ids = [str(item) for item in entity_ids[:MAX_POLYMER_ENTITIES] if str(item).isdigit()]
@@ -115,18 +111,22 @@ async def get_structure_metadata(pdb_id: str) -> dict[str, Any]:
         entities.append(_normalize_entity(entity_id, payload))
 
     struct = entry.get("struct", {})
+    accession_info = entry.get("rcsb_accession_info", {})
+    if not isinstance(accession_info, dict):
+        accession_info = {}
+    experimental_data = entry.get("exptl", [])
     methods = sorted({
         item.get("method")
-        for item in entry.get("exptl", [])
+        for item in experimental_data
         if isinstance(item, dict) and item.get("method")
-    })
+    }) if isinstance(experimental_data, list) else []
     return {
         "pdb_id": normalized_id,
         "title": struct.get("title") if isinstance(struct, dict) else None,
         "experimental_methods": methods,
         "resolution_angstrom": _positive_resolution(entry),
-        "deposition_date": entry.get("rcsb_accession_info", {}).get("deposit_date"),
-        "release_date": entry.get("rcsb_accession_info", {}).get("initial_release_date"),
+        "deposition_date": accession_info.get("deposit_date"),
+        "release_date": accession_info.get("initial_release_date"),
         "polymer_entity_count": len(entity_ids),
         "polymer_entities": entities,
         "source": "RCSB PDB",
