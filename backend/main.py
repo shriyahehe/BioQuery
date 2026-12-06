@@ -30,6 +30,19 @@ from biological_data import (
     search_uniprot,
 )
 
+from computational_engine.common.contracts import (
+    AnalysisJob,
+    AnalysisType,
+    ContractError,
+    DatasetReference,
+    DatasetSource,
+)
+from computational_engine.protein.provenance import uniprot_analysis_to_manifest
+from computational_engine.protein.uniprot import (
+    UniProtProviderError,
+    analyze_uniprot_accession,
+)
+
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -231,6 +244,10 @@ class PaperRequest(BaseModel):
 
 class ResearchPlanRequest(PaperRequest):
     direction: str = Field(min_length=1, max_length=5000)
+
+class ProteinSequenceRequest(BaseModel):
+    accession: str = Field(min_length=1, max_length=20)
+    ph: float = Field(default=7.0, ge=0.0, le=14.0)
 
 
 class EvidencePassage(BaseModel):
@@ -1410,6 +1427,40 @@ RESEARCH_PLAN_SCHEMA = {
     ],
     "additionalProperties": False,
 }
+
+
+@app.post("/api/protein/analyze")
+async def analyze_protein(
+    request: ProteinSequenceRequest,
+    _authenticated_user: dict[str, Any] = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    """Run a validated UniProt protein analysis and return its provenance."""
+    try:
+        dataset = DatasetReference(
+            source=DatasetSource.UNIPROT,
+            accession=request.accession,
+            source_url=f"https://www.uniprot.org/uniprotkb/{request.accession.strip().upper()}",
+        )
+        job = AnalysisJob(
+            analysis_type=AnalysisType.PROTEIN_SEQUENCE,
+            dataset=dataset,
+            parameters={"ph": request.ph},
+        )
+        result = await analyze_uniprot_accession(dataset.accession, ph=request.ph)
+        manifest = uniprot_analysis_to_manifest(
+            result,
+            job_id=job.job_id,
+        )
+    except ContractError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except UniProtProviderError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return {
+        "job": job.to_dict(),
+        "result": result,
+        "provenance": manifest.to_dict(),
+    }
 
 
 @app.post("/api/ai/research-plan")

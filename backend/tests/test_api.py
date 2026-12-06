@@ -175,3 +175,53 @@ def test_ai_rate_limit_is_isolated_per_authenticated_user():
             main.ai_request_times.pop(second_user["id"], None)
 
     asyncio.run(exercise_limit())
+
+
+def test_protein_analysis_endpoint_returns_job_result_and_provenance(monkeypatch):
+    async def fake_analysis(accession, *, ph):
+        assert accession == "P04637"
+        assert ph == 6.5
+        return {
+            "source": "UniProtKB",
+            "accession": "P04637",
+            "source_url": "https://www.uniprot.org/uniprotkb/P04637",
+            "analysis": {
+                "sequence_length": 20,
+                "sequence_sha256": "b" * 64,
+                "charge_ph": 6.5,
+                "software": {"biopython": "1.86"},
+                "warnings": [],
+            },
+        }
+
+    monkeypatch.setattr(main, "analyze_uniprot_accession", fake_analysis)
+    response = client.post("/api/protein/analyze", json={"accession": "p04637", "ph": 6.5})
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["job"]["analysis_type"] == "protein_sequence"
+    assert payload["job"]["dataset"]["accession"] == "P04637"
+    assert payload["result"]["analysis"]["sequence_length"] == 20
+    assert payload["provenance"]["status"] == "succeeded"
+    assert payload["provenance"]["job_id"] == payload["job"]["job_id"]
+
+
+def test_protein_analysis_endpoint_rejects_invalid_accession_before_provider_call(monkeypatch):
+    async def unexpected_analysis(*_args, **_kwargs):
+        raise AssertionError("provider must not be called for an invalid accession")
+
+    monkeypatch.setattr(main, "analyze_uniprot_accession", unexpected_analysis)
+    response = client.post("/api/protein/analyze", json={"accession": "not-an-accession"})
+
+    assert response.status_code == 422
+
+
+def test_protein_analysis_endpoint_maps_provider_failure_to_502(monkeypatch):
+    async def failed_analysis(_accession, *, ph):
+        raise main.UniProtProviderError("UniProtKB is temporarily unavailable.")
+
+    monkeypatch.setattr(main, "analyze_uniprot_accession", failed_analysis)
+    response = client.post("/api/protein/analyze", json={"accession": "P04637"})
+
+    assert response.status_code == 502
+    assert "temporarily unavailable" in response.json()["error"]
