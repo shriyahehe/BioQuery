@@ -37,11 +37,31 @@ Only the 20 canonical amino acids are accepted in this first version; ambiguous
 residues, gaps, stop symbols, and non-protein characters are rejected rather
 than silently coerced.
 
+## Provenance manifest
+
+UniProt-backed results can be converted into a completed, JSON-serializable
+manifest:
+
+```python
+from computational_engine.protein.provenance import uniprot_analysis_to_manifest
+from computational_engine.protein.uniprot import analyze_uniprot_accession
+
+result = await analyze_uniprot_accession("P04637", ph=7.0)
+manifest = uniprot_analysis_to_manifest(result, job_id="your-job-id")
+print(manifest.to_json())
+```
+
+The manifest records the UniProt accession and source URL, pH, sequence length,
+sequence SHA-256, software versions, warnings, and completion status. The
+fingerprint describes the canonical amino-acid sequence, not the downloaded
+FASTA file; because the accepted alphabet is ASCII, its byte length equals
+the sequence length.
+
 ## Validation
 
 From the `backend` directory:
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q tests/test_protein_sequence.py
+pytest -q tests/test_protein_sequence.py tests/test_uniprot_pipeline.py tests/test_protein_provenance.py
 ```
