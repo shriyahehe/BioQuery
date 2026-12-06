@@ -95,7 +95,7 @@ async def get_structure_metadata(pdb_id: str) -> dict[str, Any]:
     async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True) as client:
         entry = await _get_json(client, RCSB_ENTRY_URL.format(pdb_id=quote(normalized_id)))
         identifiers = entry.get("rcsb_entry_container_identifiers", {})
-        entity_ids = identifiers.get(" polymer_entity_ids") if isinstance(identifiers, dict) else None
+        entity_ids = None if isinstance(identifiers, dict) else None
         if entity_ids is None and isinstance(identifiers, dict):
             entity_ids = identifiers.get("polymer_entity_ids", [])
         if not isinstance(entity_ids, list):
