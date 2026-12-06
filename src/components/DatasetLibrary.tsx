@@ -62,6 +62,7 @@ function DatasetLibrary() {
   const [downloadingId, setDownloadingId] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [lastPreview, setLastPreview] = useState<Record<string, unknown> | null>(null)
 
   async function loadDatasets() {
     setLoadingDatasets(true)
@@ -365,6 +366,40 @@ function DatasetLibrary() {
             </div>
           </div>
         </div>
+
+        {lastPreview && (
+          <div className="mt-5 overflow-hidden rounded-2xl border border-[#dce5d8] bg-white">
+            <div className="border-b border-[#e5ebe2] px-5 py-4">
+              <p className="text-xs font-semibold text-[#314736]">Series matrix quality preview</p>
+              <p className="mt-1 text-[10px] text-[#89968a]">
+                {String(lastPreview.feature_count ?? 0)} features · {String(lastPreview.sample_count ?? 0)} samples · numeric fraction {String(lastPreview.numeric_fraction ?? 'n/a')}
+              </p>
+            </div>
+            <div className="overflow-x-auto p-4">
+              <table className="min-w-full border-collapse text-left text-[11px]">
+                <thead>
+                  <tr>
+                    {(lastPreview.preview_columns as string[] | undefined)?.map((column) => (
+                      <th key={column} className="border-b border-[#e5ebe2] px-3 py-2 font-semibold text-[#607365]">{column}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {(lastPreview.preview_rows as string[][] | undefined)?.map((row, index) => (
+                    <tr key={index}>
+                      {row.map((cell, cellIndex) => (
+                        <td key={cellIndex} className="border-b border-[#f0f3ed] px-3 py-2 text-[#4b5d50]">{cell}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="px-5 pb-4 text-[10px] leading-5 text-[#89968a]">
+              {String(lastPreview.interpretation_warning ?? '')}
+            </p>
+          </div>
+        )}
 
         {(error || notice) && (
           <div className={`mt-5 flex items-start gap-2 rounded-xl border p-3 text-xs leading-5 ${error ? 'border-[#e7c8bf] bg-[#fff7f4] text-[#9b4b3a]' : 'border-[#d4e1cf] bg-[#f0f6ec] text-[#456a4b]'}`}>
