@@ -87,3 +87,26 @@ Configure `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (or legacy `SUPABASE_ANO
 Responses include repository provenance and stable accession/structure links.
 The endpoints are deliberately metadata-only and do not download GEO matrices.
 Requests use explicit timeouts and a maximum page size of 25 records.
+
+
+## Computational engine foundation
+
+The portable computational package lives in `computational_engine/`. It is independent of FastAPI and notebook vendors, and currently uses only the Python standard library.
+
+- `common/contracts.py`: versioned JSON job contracts and source/accession compatibility checks.
+- `common/validation.py`: input-file and worker-resource validation.
+- `common/provenance.py`: streaming SHA-256 fingerprints and reproducibility manifests.
+
+From the `backend` directory, install the package in editable mode with:
+
+```bash
+pip install -e .
+```
+
+Run the contract tests with:
+
+```bash
+pytest -q tests/test_computational_contracts.py
+```
+
+The package is designed to be consumed by local development, Kaggle/Colab notebooks, and future containerized workers using the same job schema.
