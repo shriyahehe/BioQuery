@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from html.parser import HTMLParser
+from urllib.parse import urljoin
 import re
 from urllib.parse import urlparse
 
@@ -109,3 +111,90 @@ async def download_geo_processed_file(
         sha256=digest.hexdigest(),
         source_url=url,
     )
+
+
+class _DirectoryLinks(HTMLParser):
+    """Extract hrefs from the NCBI GEO directory index without executing markup."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.links: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() != "a":
+            return
+        href = dict(attrs).get("href")
+        if href:
+            self.links.append(href)
+
+
+def geo_series_directory(accession: str) -> str:
+    """Return the canonical NCBI FTP supplementary directory for a GSE accession."""
+    reference = DatasetReference(DatasetSource.NCBI_GEO, accession)
+    digits = re.sub(r"\\D", "", reference.accession)
+    bucket = digits[:-3] + "nnn" if len(digits) > 3 else "nnn"
+    return f"https://ftp.ncbi.nlm.nih.gov/geo/series/GSE{bucket}/{reference.accession}/suppl/"
+
+
+def _is_processed_candidate(filename: str) -> bool:
+    lower = filename.lower()
+    if lower.endswith((".fastq", ".fastq.gz", ".fq", ".fq.gz", ".sra", ".bam", ".cram")):
+        return False
+    return lower.endswith((
+        ".txt.gz", ".tsv.gz", ".csv.gz", ".soft.gz", ".mtx.gz",
+        ".h5", ".h5ad", ".rds", ".txt", ".tsv", ".csv",
+    ))
+
+
+async def list_geo_processed_files(
+    accession: str,
+    *,
+    client: httpx.AsyncClient | None = None,
+    max_results: int = 25,
+) -> dict[str, object]:
+    """List candidate processed files for one GEO series; never selects or downloads raw reads."""
+    reference = DatasetReference(DatasetSource.NCBI_GEO, accession)
+    if isinstance(max_results, bool) or not isinstance(max_results, int) or not 1 <= max_results <= 25:
+        raise ContractError("max_results must be between 1 and 25")
+    directory = geo_series_directory(reference.accession)
+    owns_client = client is None
+    active_client = client or httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False)
+    try:
+        response = await active_client.get(
+            directory,
+            headers={"User-Agent": "BioQuery/1.0 (NCBI GEO processed data discovery)"},
+        )
+        if response.status_code != 200:
+            raise RuntimeError(f"NCBI GEO directory returned HTTP {response.status_code}")
+        parser = _DirectoryLinks()
+        parser.feed(response.text)
+        candidates = []
+        for href in parser.links:
+            if href in {"../", "./"} or "/" in href or not _is_processed_candidate(href):
+                continue
+            url = urljoin(directory, href)
+            try:
+                validate_geo_processed_url(reference.accession, url)
+            except ContractError:
+                continue
+            candidates.append({
+                "filename": href,
+                "url": url,
+                "file_type": "series_matrix" if "series_matrix" in href.lower() else "processed",
+            })
+        candidates.sort(key=lambda item: (
+            item["file_type"] != "series_matrix",
+            str(item["filename"]).lower(),
+        ))
+        return {
+            "accession": reference.accession,
+            "directory_url": directory,
+            "files": candidates[:max_results],
+            "count": min(len(candidates), max_results),
+            "notice": "Processed-file candidates only. Raw sequencing reads are intentionally excluded.",
+        }
+    except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPStatusError) as exc:
+        raise RuntimeError("NCBI GEO file listing is temporarily unavailable") from exc
+    finally:
+        if owns_client:
+            await active_client.aclose()
