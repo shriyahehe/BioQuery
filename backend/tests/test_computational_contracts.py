@@ -94,6 +94,16 @@ def test_job_rejects_nan_parameters():
         )
 
 
+@pytest.mark.parametrize("kwargs", [
+    {"cpu_cores": 1.5, "memory_gib": 2, "disk_gib": 2},
+    {"cpu_cores": 1, "memory_gib": float("nan"), "disk_gib": 2},
+    {"cpu_cores": 1, "memory_gib": 2, "disk_gib": float("inf")},
+])
+def test_resource_requirements_reject_invalid_numbers(kwargs):
+    with pytest.raises(ContractError):
+        ResourceRequirements(**kwargs)
+
+
 def test_resource_validation_rejects_worker_overcommit():
     with pytest.raises(ContractError, match="memory"):
         validate_resource_requirements(
