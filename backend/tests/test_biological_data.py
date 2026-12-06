@@ -130,3 +130,45 @@ async def test_pdb_search_normalizes_structure_metadata(monkeypatch):
     assert result["count"] == 1
     assert result["structures"][0]["pdb_id"] == "1TUP"
     assert result["structures"][0]["experimental_methods"] == ["X-RAY DIFFRACTION"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/biological/geo?q=breast+cancer",
+        "/api/biological/uniprot?q=TP53",
+        "/api/biological/pdb?q=p53",
+    ],
+)
+def test_biological_routes_call_provider_clients(monkeypatch, path):
+    async def fake_provider(query, limit):
+        if "geo" in path:
+            return {"count": 0, "studies": [], "source": "NCBI GEO", "query": query}
+        if "uniprot" in path:
+            return {"count": 0, "proteins": [], "source": "UniProtKB", "query": query}
+        return {"count": 0, "structures": [], "source": "RCSB PDB", "query": query}
+
+    if "geo" in path:
+        monkeypatch.setattr(main, "search_geo", fake_provider)
+    elif "uniprot" in path:
+        monkeypatch.setattr(main, "search_uniprot", fake_provider)
+    else:
+        monkeypatch.setattr(main, "search_pdb", fake_provider)
+
+    response = client.get(path)
+    assert response.status_code == 200
+    assert response.json()["count"] == 0
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/biological/geo?q=",
+        "/api/biological/uniprot?q=",
+        "/api/biological/pdb?q=",
+        "/api/biological/geo?q=test&limit=0",
+    ],
+)
+def test_biological_routes_validate_query_and_limit(path):
+    response = client.get(path)
+    assert response.status_code == 422
