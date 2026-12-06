@@ -1,4 +1,5 @@
 """Tests for portable BioQuery computational-engine contracts."""
+import hashlib
 import json
 import sys
 from datetime import datetime, timezone
@@ -116,7 +117,7 @@ def test_validate_file_checks_suffix_and_size(tmp_path):
 def test_sha256_is_streaming_and_correct(tmp_path):
     source = tmp_path / "input.txt"
     source.write_bytes(b"BioQuery")
-    assert sha256_file(source, chunk_size=2) == "d6e1a5b2f9e5f1c6c5f5d2a3a6c5a4b7d0a6c3d4e5f6a7b8c9d0e1f2a3b4c5d6" if False else sha256_file(source)
+    assert sha256_file(source, chunk_size=2) == hashlib.sha256(b"BioQuery").hexdigest()
 
 
 def test_provenance_manifest_records_versions_and_final_status():
