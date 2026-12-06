@@ -52,7 +52,10 @@ Set `VITE_API_URL` in the Vercel project to the production API URL, then redeplo
 | GET | `/api/health` | API health check |
 | GET | `/api/pubmed/search?q=...` | Search PubMed |
 | GET | `/api/intelligence/trends?q=...` | Annual PubMed publication counts and exploratory trend forecast |
-| GET | `/api/pubmed/paper/{pmid}` | Retrieve a PubMed metadata and abstract record |\n| GET | `/api/pubmed/full-text/{pmid}` | Retrieve linked PMC full text with section-level passage locators |\n| POST | `/api/papers/upload-pdf` | Extract text from an uploaded PDF with page-level passage locators |
+| GET | `/api/pubmed/paper/{pmid}` | Retrieve a PubMed metadata and abstract record |
+| GET | `/api/biological/geo?q=...` | Search NCBI GEO study metadata (no matrix download) |
+| GET | `/api/biological/uniprot?q=...` | Search UniProtKB protein records |
+| GET | `/api/biological/pdb?q=...` | Search RCSB PDB experimental structures |\n| GET | `/api/pubmed/full-text/{pmid}` | Retrieve linked PMC full text with section-level passage locators |\n| POST | `/api/papers/upload-pdf` | Extract text from an uploaded PDF with page-level passage locators |
 | POST | `/api/ai/analyze-paper` | Generate a structured paper analysis |
 | POST | `/api/ai/research-plan` | Generate a structured research plan |
 
@@ -74,3 +77,22 @@ BioQuery uses Supabase Auth. The browser Supabase client uses the SDK's session 
 - Do not commit `.env`, `.env.local`, or production secrets.
 - The frontend should use only the Supabase publishable/anon key.
 - Configure production environment variables in Vercel and Render dashboards.
+
+
+## Biological data discovery
+
+BioQuery exposes read-only discovery endpoints for three additional public
+biological repositories:
+
+- `GET /api/biological/geo?q=breast%20cancer&limit=10` searches NCBI GEO
+  DataSets and returns study metadata and accession links. It does not download
+  expression matrices or perform differential expression analysis.
+- `GET /api/biological/uniprot?q=TP53&limit=10` searches UniProtKB and returns
+  protein identifiers, organism, gene names, and available functional annotation.
+- `GET /api/biological/pdb?q=p53&limit=10` searches RCSB PDB and returns
+  experimental structure identifiers, titles, and methods.
+
+All three endpoints cap results at 25, validate input, use bounded network
+timeouts, and return source-attributed records. Provider failures return HTTP 503.
+These endpoints are metadata discovery only; experimental interpretation and
+expression analysis are not yet implemented.
