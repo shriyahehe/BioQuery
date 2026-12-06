@@ -518,7 +518,7 @@ async def list_user_datasets(
             response = await client.get(
                 f"{SUPABASE_URL}/rest/v1/datasets",
                 params={
-                    "select": "id,source,accession,title,organism,description,license,visibility,lifecycle,created_at",
+                    "select": "id,source,accession,title,organism,description,license,visibility,lifecycle,metadata,created_at",
                     "order": "created_at.desc",
                 },
                 headers=_supabase_user_headers(token),
@@ -574,6 +574,8 @@ async def upload_dataset(
     temp_path: Path | None = None
     dataset_id: str | None = None
     storage_key: str | None = None
+    object_uploaded = False
+    version_created = False
 
     try:
         with tempfile.NamedTemporaryFile(prefix="bioquery-dataset-", suffix=".upload", delete=False) as handle:
@@ -703,6 +705,67 @@ async def upload_dataset(
         await file.close()
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
+
+
+@app.get("/api/datasets/{dataset_id}/download-url")
+async def create_dataset_download_url(
+    dataset_id: str,
+    request: Request,
+    user: dict[str, Any] = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    """Create a short-lived signed URL for a dataset version visible to the caller."""
+    token = _bearer_token(request)
+    headers = _supabase_user_headers(token)
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
+            response = await client.get(
+                f"{SUPABASE_URL}/rest/v1/datasets",
+                params={
+                    "id": f"eq.{dataset_id}",
+                    "select": "id,title,source,accession,dataset_versions(id,version,file_format,size_bytes,sha256,storage_key,source_url,created_at)",
+                    "limit": "1",
+                },
+                headers=headers,
+            )
+            if response.status_code != 200:
+                raise HTTPException(status_code=502, detail="Could not retrieve dataset metadata.")
+            rows = response.json()
+            if not isinstance(rows, list) or not rows:
+                raise HTTPException(status_code=404, detail="Dataset was not found.")
+            dataset = rows[0]
+            versions = sorted(dataset.get("dataset_versions") or [], key=lambda item: item["version"], reverse=True)
+            if not versions:
+                raise HTTPException(status_code=404, detail="Dataset has no stored file version.")
+            version = versions[0]
+            object_key = str(version["storage_key"])
+            from urllib.parse import quote
+            sign_url = (
+                f"{SUPABASE_URL}/storage/v1/object/sign/{DATASET_STORAGE_BUCKET}/"
+                + quote(object_key, safe="/")
+            )
+            signed = await client.post(
+                sign_url,
+                headers=headers,
+                json={"expiresIn": 300},
+            )
+            if signed.status_code not in {200, 201}:
+                logger.warning("Signed dataset URL request failed with HTTP %s", signed.status_code)
+                raise HTTPException(status_code=502, detail="Could not create a temporary dataset download link.")
+            signed_payload = signed.json()
+            signed_path = signed_payload.get("signedURL") or signed_payload.get("signedUrl")
+            if not isinstance(signed_path, str) or not signed_path:
+                raise HTTPException(status_code=502, detail="Storage returned an invalid signed URL.")
+            absolute_url = signed_path if signed_path.startswith("https://") else f"{SUPABASE_URL}/storage/v1{signed_path if signed_path.startswith('/') else '/' + signed_path}"
+            return {
+                "dataset": {key: dataset.get(key) for key in ("id", "title", "source", "accession")},
+                "version": {key: version.get(key) for key in ("id", "version", "file_format", "size_bytes", "sha256")},
+                "download_url": absolute_url,
+                "expires_in_seconds": 300,
+            }
+    except HTTPException:
+        raise
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        raise HTTPException(status_code=503, detail="Dataset storage is temporarily unavailable.") from exc
 
 
 @app.get("/api/biological/geo/{accession}/files")
@@ -841,7 +904,7 @@ async def ingest_geo_dataset(
                 f"{SUPABASE_URL}/rest/v1/datasets",
                 params={"id": f"eq.{dataset_id}"},
                 headers=_supabase_user_headers(token),
-                json={"lifecycle": "available"},
+                json={"lifecycle": "available", "metadata": {"ingestion": {"filename": filename, "preview": preview}}},
             )
             version_rows = version_response.json()
 
