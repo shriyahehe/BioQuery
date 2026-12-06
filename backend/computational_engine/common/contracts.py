@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 import json
+import math
 import re
 from typing import Any
 from uuid import uuid4
@@ -91,10 +92,19 @@ class ResourceRequirements:
     disk_gib: float = 5.0
 
     def __post_init__(self) -> None:
-        if isinstance(self.cpu_cores, bool) or self.cpu_cores < 1:
+        if isinstance(self.cpu_cores, bool) or not isinstance(self.cpu_cores, int) or self.cpu_cores < 1:
             raise ContractError("cpu_cores must be a positive integer")
-        if self.memory_gib <= 0 or self.disk_gib <= 0:
-            raise ContractError("memory_gib and disk_gib must be positive")
+        if (
+            isinstance(self.memory_gib, bool)
+            or isinstance(self.disk_gib, bool)
+            or not isinstance(self.memory_gib, (int, float))
+            or not isinstance(self.disk_gib, (int, float))
+            or not math.isfinite(self.memory_gib)
+            or not math.isfinite(self.disk_gib)
+            or self.memory_gib <= 0
+            or self.disk_gib <= 0
+        ):
+            raise ContractError("memory_gib and disk_gib must be finite positive numbers")
 
 
 @dataclass(frozen=True)
