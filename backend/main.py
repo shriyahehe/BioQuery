@@ -469,7 +469,9 @@ async def get_pdb_structure(
 ) -> dict[str, Any]:
     """Retrieve detailed RCSB PDB entry and polymer-entity metadata."""
     try:
-        return await get_structure_metadata(pdb_id)
+        # PDB entry identifiers are case-insensitive; use the canonical
+        # uppercase form for provider requests and downstream metadata.
+        return await get_structure_metadata(pdb_id.upper())
     except ContractError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RCSBProviderError as exc:
