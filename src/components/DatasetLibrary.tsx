@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import {
   AlertCircle,
   ArrowDownToLine,
@@ -84,7 +84,7 @@ function DatasetLibrary() {
     void loadDatasets()
   }, [])
 
-  async function searchGeo(event: React.FormEvent<HTMLFormElement>) {
+  async function searchGeo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!query.trim()) return
     setLoadingSearch(true)
