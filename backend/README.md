@@ -131,3 +131,32 @@ Authenticated API endpoints:
 Uploads use the caller's Supabase JWT and publishable key so Storage and PostgREST RLS policies are enforced. No service-role key is used. Files are capped at 100 MB, streamed through a temporary file, fingerprinted with SHA-256, and removed from temporary disk after the request. The object key is namespaced by authenticated user and dataset ID. Failed version registration triggers best-effort cleanup of the uploaded object and dataset row.
 
 This first API supports user-supplied files associated with a biological accession. It does not yet automatically ingest GEO FTP files, parse expression matrices, share public object downloads, or launch computational jobs. The GEO downloader in `computational_engine/geo_ingestion.py` remains a separate bounded ingestion component.
+
+
+## GEO ingestion, validation, and private dataset access
+
+The GEO workflow now supports:
+
+- `GET /api/biological/geo/{accession}/files`: lists candidate processed files from the NCBI GEO supplementary directory. Raw FASTQ/SRA/BAM/CRAM reads are excluded.
+- `POST /api/datasets/ingest/geo`: downloads one exact file URL returned by the discovery endpoint, enforces the 100 MB ceiling, computes SHA-256, stores it in the private Supabase bucket, and records a dataset version.
+- Series-matrix files are inspected before storage registration completes. The validator reports feature/sample counts, duplicate feature IDs, numeric/missing-cell counts, a bounded preview, and GEO metadata fields.
+- `GET /api/datasets/{dataset_id}/download-url`: creates a five-minute signed URL after checking the caller's Supabase JWT and RLS access.
+- The workspace includes a Dataset Library for GEO discovery, file selection, ingestion, preview, listing, and download.
+
+The matrix validator does not assume numeric GEO values are raw counts. It only checks structural integrity and basic numeric suitability. Differential-expression method selection, normalization-aware analysis, and scientific interpretation remain separate steps.
+
+## Analysis readiness and model-training boundary
+
+The database migration `20261206200000_analysis_runs_and_artifacts.sql` adds owner-scoped analysis-run and artifact metadata with status, parameters, input fingerprints, software versions, and provenance fields. These tables prepare reproducible analysis tracking; they do not execute a worker or train a model.
+
+The current milestone stops before model training. Before training is introduced, BioQuery must have curated datasets with verified source terms, immutable versions, quality reports, leakage-safe sample metadata, documented preprocessing, and reproducible train/validation/test splits. Model code, training runs, and model weights are intentionally not part of this milestone.
+
+## Supabase migration order
+
+Apply the migrations in timestamp order through the project's reviewed migration workflow:
+
+1. `20261206183000_dataset_registry_and_storage.sql`
+2. `20261206200000_analysis_runs_and_artifacts.sql`
+3. `20261206203000_dataset_metadata.sql`
+
+No migration is applied to the live project automatically by this code change. Verify RLS and private bucket policies in a non-production environment before deployment.
