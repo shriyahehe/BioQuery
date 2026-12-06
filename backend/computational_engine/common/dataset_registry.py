@@ -114,10 +114,12 @@ class DatasetRecord:
             raise ContractError("Invalid dataset visibility or lifecycle state") from exc
         if not self.dataset_id.strip():
             raise ContractError("dataset_id must not be empty")
+        if not isinstance(self.versions, tuple) or any(
+            not isinstance(version, DatasetVersion) for version in self.versions
+        ):
+            raise ContractError("versions must be a tuple of DatasetVersion records")
         if len({version.version for version in self.versions}) != len(self.versions):
             raise ContractError("dataset versions must have unique version numbers")
-        if any(not isinstance(version, DatasetVersion) for version in self.versions):
-            raise ContractError("versions must contain DatasetVersion records")
         if self.created_at.tzinfo is None:
             raise ContractError("created_at must be timezone-aware")
 
