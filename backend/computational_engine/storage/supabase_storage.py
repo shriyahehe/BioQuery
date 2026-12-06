@@ -107,7 +107,8 @@ async def delete_dataset_object(
     owns_client = client is None
     active_client = client or httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False)
     try:
-        response = await active_client.delete(
+        response = await active_client.request(
+            "DELETE",
             url,
             headers={
                 **_headers(publishable_key, access_token),
