@@ -131,7 +131,7 @@ class _DirectoryLinks(HTMLParser):
 def geo_series_directory(accession: str) -> str:
     """Return the canonical NCBI FTP supplementary directory for a GSE accession."""
     reference = DatasetReference(DatasetSource.NCBI_GEO, accession)
-    digits = re.sub(r"\\D", "", reference.accession)
+    digits = "".join(character for character in reference.accession if character.isdigit())
     bucket = digits[:-3] + "nnn" if len(digits) > 3 else "nnn"
     return f"https://ftp.ncbi.nlm.nih.gov/geo/series/GSE{bucket}/{reference.accession}/suppl/"
 
