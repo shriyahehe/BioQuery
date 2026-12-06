@@ -110,3 +110,8 @@ pytest -q tests/test_computational_contracts.py
 ```
 
 The package is designed to be consumed by local development, Kaggle/Colab notebooks, and future containerized workers using the same job schema.
+
+
+### Protein sequence analysis API
+
+`POST /api/protein/analyze` accepts an authenticated Supabase bearer token and a JSON body such as `{"accession":"P04637","ph":7.0}`. It validates a UniProtKB accession, creates an `AnalysisJob`, retrieves and analyzes the matching FASTA record, and returns the job contract, analysis result, and completed provenance manifest. Invalid accessions return 422; UniProt provider failures return 502. This endpoint currently executes the analysis within the API request and is not yet a durable background queue.
