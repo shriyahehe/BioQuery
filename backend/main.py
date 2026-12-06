@@ -518,7 +518,7 @@ async def list_user_datasets(
             response = await client.get(
                 f"{SUPABASE_URL}/rest/v1/datasets",
                 params={
-                    "select": "id,source,accession,title,organism,description,license,visibility,lifecycle,created_at",
+                    "select": "id,source,accession,title,organism,description,license,visibility,lifecycle,metadata,created_at",
                     "order": "created_at.desc",
                 },
                 headers=_supabase_user_headers(token),
@@ -574,6 +574,8 @@ async def upload_dataset(
     temp_path: Path | None = None
     dataset_id: str | None = None
     storage_key: str | None = None
+    object_uploaded = False
+    version_created = False
 
     try:
         with tempfile.NamedTemporaryFile(prefix="bioquery-dataset-", suffix=".upload", delete=False) as handle:
@@ -667,6 +669,12 @@ async def upload_dataset(
                 )
                 raise HTTPException(status_code=502, detail="Could not register the dataset file version.")
             version_created = True
+            await client.patch(
+                f"{SUPABASE_URL}/rest/v1/datasets",
+                params={"id": f"eq.{dataset_id}"},
+                headers=_supabase_user_headers(token),
+                json={"lifecycle": "available", "metadata": {"uploaded_filename": filename}},
+            )
 
         version_rows = version_response.json()
         return {
@@ -701,6 +709,272 @@ async def upload_dataset(
         raise HTTPException(status_code=503, detail="Dataset storage is temporarily unavailable.") from exc
     finally:
         await file.close()
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+
+@app.get("/api/datasets/{dataset_id}/download-url")
+async def create_dataset_download_url(
+    dataset_id: str,
+    request: Request,
+    user: dict[str, Any] = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    """Create a short-lived signed URL for a dataset version visible to the caller."""
+    token = _bearer_token(request)
+    headers = _supabase_user_headers(token)
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
+            response = await client.get(
+                f"{SUPABASE_URL}/rest/v1/datasets",
+                params={
+                    "id": f"eq.{dataset_id}",
+                    "select": "id,title,source,accession,dataset_versions(id,version,file_format,size_bytes,sha256,storage_key,source_url,created_at)",
+                    "limit": "1",
+                },
+                headers=headers,
+            )
+            if response.status_code != 200:
+                raise HTTPException(status_code=502, detail="Could not retrieve dataset metadata.")
+            rows = response.json()
+            if not isinstance(rows, list) or not rows:
+                raise HTTPException(status_code=404, detail="Dataset was not found.")
+            dataset = rows[0]
+            versions = sorted(dataset.get("dataset_versions") or [], key=lambda item: item["version"], reverse=True)
+            if not versions:
+                raise HTTPException(status_code=404, detail="Dataset has no stored file version.")
+            version = versions[0]
+            object_key = str(version["storage_key"])
+            from urllib.parse import quote
+            sign_url = (
+                f"{SUPABASE_URL}/storage/v1/object/sign/{DATASET_STORAGE_BUCKET}/"
+                + quote(object_key, safe="/")
+            )
+            signed = await client.post(
+                sign_url,
+                headers=headers,
+                json={"expiresIn": 300},
+            )
+            if signed.status_code not in {200, 201}:
+                logger.warning("Signed dataset URL request failed with HTTP %s", signed.status_code)
+                raise HTTPException(status_code=502, detail="Could not create a temporary dataset download link.")
+            signed_payload = signed.json()
+            signed_path = signed_payload.get("signedURL") or signed_payload.get("signedUrl")
+            if not isinstance(signed_path, str) or not signed_path:
+                raise HTTPException(status_code=502, detail="Storage returned an invalid signed URL.")
+            absolute_url = signed_path if signed_path.startswith("https://") else f"{SUPABASE_URL}/storage/v1{signed_path if signed_path.startswith('/') else '/' + signed_path}"
+            return {
+                "dataset": {key: dataset.get(key) for key in ("id", "title", "source", "accession")},
+                "version": {key: version.get(key) for key in ("id", "version", "file_format", "size_bytes", "sha256")},
+                "download_url": absolute_url,
+                "expires_in_seconds": 300,
+            }
+    except HTTPException:
+        raise
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        raise HTTPException(status_code=503, detail="Dataset storage is temporarily unavailable.") from exc
+
+
+@app.get("/api/biological/geo/{accession}/files")
+async def list_geo_files(accession: str) -> dict[str, Any]:
+    """List selectable processed files for a GEO series, excluding raw sequencing reads."""
+    from computational_engine.geo_ingestion import list_geo_processed_files
+    try:
+        return await list_geo_processed_files(accession)
+    except ContractError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="NCBI GEO file discovery is temporarily unavailable.") from exc
+
+
+@app.post("/api/datasets/ingest/geo", status_code=201)
+async def ingest_geo_dataset(
+    request: Request,
+    accession: str = Form(...),
+    file_url: str = Form(...),
+    title: str = Form(...),
+    license_name: str | None = Form(default=None),
+    organism: str | None = Form(default=None),
+    description: str | None = Form(default=None),
+    user: dict[str, Any] = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    """Download one researcher-selected processed GEO file and register it privately."""
+    from computational_engine.geo_ingestion import (
+        download_geo_processed_file,
+        list_geo_processed_files,
+    )
+    from computational_engine.geo_matrix import MatrixValidationError, inspect_geo_series_matrix
+    from computational_engine.storage.supabase_storage import (
+        StorageProviderError,
+        upload_dataset_object,
+        delete_dataset_object,
+    )
+
+    token = _bearer_token(request)
+    user_id = str(user["id"])
+    try:
+        reference = DatasetReference(DatasetSource.NCBI_GEO, accession)
+    except ContractError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    clean_title = title.strip()
+    if not clean_title or len(clean_title) > 1000:
+        raise HTTPException(status_code=422, detail="title must contain 1 to 1000 characters.")
+    if license_name is not None and len(license_name) > 250:
+        raise HTTPException(status_code=422, detail="license must be 250 characters or fewer.")
+
+    # Only allow a URL returned by the provider-backed file discovery endpoint.
+    try:
+        listing = await list_geo_processed_files(reference.accession)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="NCBI GEO file discovery is temporarily unavailable.") from exc
+    selected = next((item for item in listing["files"] if item["url"] == file_url), None)
+    if selected is None:
+        raise HTTPException(status_code=400, detail="Select a processed file from the GEO file listing.")
+    filename = str(selected["filename"])
+    storage_filename = re.sub(r"[^A-Za-z0-9._-]", "_", filename)[:128] or "geo_dataset.data"
+    suffix = ".".join(part.lstrip(".") for part in Path(filename).suffixes).lower() or "data"
+
+    temp_path: Path | None = None
+    dataset_id: str | None = None
+    storage_key: str | None = None
+    object_uploaded = False
+    version_created = False
+    try:
+        with tempfile.NamedTemporaryFile(prefix="bioquery-geo-", suffix=".gz" if filename.lower().endswith(".gz") else (Path(filename).suffix or ".data"), delete=False) as handle:
+            temp_path = Path(handle.name)
+        version = await download_geo_processed_file(
+            reference.accession,
+            file_url,
+            temp_path,
+            max_bytes=MAX_DATASET_UPLOAD_BYTES,
+        )
+        preview = None
+        if "series_matrix" in filename.lower():
+            try:
+                preview = inspect_geo_series_matrix(temp_path)
+            except MatrixValidationError as exc:
+                raise HTTPException(status_code=422, detail=f"Selected series matrix failed validation: {exc}") from exc
+
+        headers = _supabase_user_headers(token, prefer="return=representation")
+        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=5.0)) as client:
+            dataset_response = await client.post(
+                f"{SUPABASE_URL}/rest/v1/datasets",
+                headers=headers,
+                json={
+                    "owner_id": user_id,
+                    "source": "ncbi_geo",
+                    "accession": reference.accession,
+                    "title": clean_title,
+                    "organism": organism,
+                    "description": description,
+                    "license": license_name,
+                    "visibility": "private",
+                    "lifecycle": "ingesting",
+                },
+            )
+            if dataset_response.status_code not in {200, 201}:
+                logger.warning("GEO dataset registration failed with HTTP %s", dataset_response.status_code)
+                raise HTTPException(status_code=502, detail="Could not register GEO dataset metadata.")
+            rows = dataset_response.json()
+            if not isinstance(rows, list) or not rows:
+                raise HTTPException(status_code=502, detail="Dataset registry returned an invalid record.")
+            dataset_id = str(rows[0]["id"])
+            storage_key = f"{user_id}/{dataset_id}/{storage_filename}"
+            await upload_dataset_object(
+                supabase_url=SUPABASE_URL,
+                publishable_key=SUPABASE_PUBLISHABLE_KEY,
+                access_token=token,
+                user_id=user_id,
+                object_key=storage_key,
+                file_path=temp_path,
+                content_type="application/gzip" if filename.lower().endswith(".gz") else "application/octet-stream",
+                client=client,
+            )
+            object_uploaded = True
+            version_response = await client.post(
+                f"{SUPABASE_URL}/rest/v1/dataset_versions",
+                headers=headers,
+                json={
+                    "dataset_id": dataset_id,
+                    "version": 1,
+                    "file_format": suffix,
+                    "size_bytes": version.size_bytes,
+                    "sha256": version.sha256,
+                    "storage_key": storage_key,
+                    "source_url": file_url,
+                },
+            )
+            if version_response.status_code not in {200, 201}:
+                logger.warning("GEO dataset version registration failed with HTTP %s", version_response.status_code)
+                raise HTTPException(status_code=502, detail="Could not register the GEO dataset file version.")
+            version_created = True
+            await client.patch(
+                f"{SUPABASE_URL}/rest/v1/datasets",
+                params={"id": f"eq.{dataset_id}"},
+                headers=_supabase_user_headers(token),
+                json={"lifecycle": "available", "metadata": {"ingestion": {"filename": filename, "preview": preview}}},
+            )
+            version_rows = version_response.json()
+
+        return {
+            "dataset": rows[0],
+            "version": version_rows[0] if isinstance(version_rows, list) and version_rows else None,
+            "preview": preview,
+            "ingestion": {
+                "source": "NCBI GEO",
+                "filename": filename,
+                "size_bytes": version.size_bytes,
+                "sha256": version.sha256,
+                "storage_bucket": DATASET_STORAGE_BUCKET,
+                "storage_private": True,
+            },
+        }
+    except HTTPException:
+        if dataset_id and not version_created:
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=3.0)) as cleanup_client:
+                    if object_uploaded and storage_key:
+                        await delete_dataset_object(
+                            supabase_url=SUPABASE_URL,
+                            publishable_key=SUPABASE_PUBLISHABLE_KEY,
+                            access_token=token,
+                            user_id=user_id,
+                            object_key=storage_key,
+                            client=cleanup_client,
+                        )
+                    await cleanup_client.delete(
+                        f"{SUPABASE_URL}/rest/v1/datasets",
+                        params={"id": f"eq.{dataset_id}"},
+                        headers=_supabase_user_headers(token),
+                    )
+            except Exception as cleanup_exc:
+                logger.error("GEO ingestion rollback failed for %s: %s", dataset_id, cleanup_exc)
+        raise
+    except (StorageProviderError, ValueError) as exc:
+        if dataset_id and not version_created:
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=3.0)) as cleanup_client:
+                    if object_uploaded and storage_key:
+                        await delete_dataset_object(
+                            supabase_url=SUPABASE_URL,
+                            publishable_key=SUPABASE_PUBLISHABLE_KEY,
+                            access_token=token,
+                            user_id=user_id,
+                            object_key=storage_key,
+                            client=cleanup_client,
+                        )
+                    await cleanup_client.delete(
+                        f"{SUPABASE_URL}/rest/v1/datasets",
+                        params={"id": f"eq.{dataset_id}"},
+                        headers=_supabase_user_headers(token),
+                    )
+            except Exception as cleanup_exc:
+                logger.error("GEO ingestion rollback failed for %s: %s", dataset_id, cleanup_exc)
+        logger.warning("GEO ingestion failed: %s", exc)
+        raise HTTPException(status_code=502, detail="Could not store the selected GEO dataset file.") from exc
+    except (httpx.TimeoutException, httpx.NetworkError, RuntimeError) as exc:
+        logger.warning("GEO ingestion provider failure: %s", exc)
+        raise HTTPException(status_code=503, detail="GEO ingestion is temporarily unavailable.") from exc
+    finally:
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
 
