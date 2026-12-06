@@ -613,7 +613,7 @@ async def upload_dataset(
             if not isinstance(dataset_rows, list) or not dataset_rows:
                 raise HTTPException(status_code=502, detail="Dataset registry returned an invalid record.")
             dataset_id = str(dataset_rows[0]["id"])
-            storage_key = f"{user_id}/{dataset_id}/{storage_filename}"
+            storage_key = f"{user_id}/{dataset_id}/{filename}"
 
             from computational_engine.storage.supabase_storage import (
                 StorageProviderError,
@@ -878,7 +878,7 @@ async def ingest_geo_dataset(
             if not isinstance(rows, list) or not rows:
                 raise HTTPException(status_code=502, detail="Dataset registry returned an invalid record.")
             dataset_id = str(rows[0]["id"])
-            storage_key = f"{user_id}/{dataset_id}/{filename}"
+            storage_key = f"{user_id}/{dataset_id}/{storage_filename}"
             await upload_dataset_object(
                 supabase_url=SUPABASE_URL,
                 publishable_key=SUPABASE_PUBLISHABLE_KEY,
