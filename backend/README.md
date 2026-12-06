@@ -115,3 +115,19 @@ The package is designed to be consumed by local development, Kaggle/Colab notebo
 ### Protein sequence analysis API
 
 `POST /api/protein/analyze` accepts an authenticated Supabase bearer token and a JSON body such as `{"accession":"P04637","ph":7.0}`. It validates a UniProtKB accession, creates an `AnalysisJob`, retrieves and analyzes the matching FASTA record, and returns the job contract, analysis result, and completed provenance manifest. Invalid accessions return 422; UniProt provider failures return 502. This endpoint currently executes the analysis within the API request and is not yet a durable background queue.
+
+
+## Dataset registry and private artifact storage
+
+The dataset registry stores source/accession metadata, licensing, ownership, lifecycle state, and immutable file-version fingerprints in Postgres. Biological payloads are stored in the private `bioquery-datasets` Supabase Storage bucket, not in database rows.
+
+Apply the migration in `supabase/migrations/20261206183000_dataset_registry_and_storage.sql` through the project's reviewed migration workflow before enabling these endpoints. The migration enables RLS on both registry tables, scopes records to their owner, and creates a private bucket with a 100 MB per-object limit.
+
+Authenticated API endpoints:
+
+- `GET /api/datasets` lists datasets visible to the signed-in user.
+- `POST /api/datasets/upload` accepts multipart fields `file`, `source`, `accession`, and `title`, with optional `license_name`, `organism`, and `description`. Supported sources are `ncbi_geo`, `uniprot`, and `rcsb_pdb`.
+
+Uploads use the caller's Supabase JWT and publishable key so Storage and PostgREST RLS policies are enforced. No service-role key is used. Files are capped at 100 MB, streamed through a temporary file, fingerprinted with SHA-256, and removed from temporary disk after the request. The object key is namespaced by authenticated user and dataset ID. Failed version registration triggers best-effort cleanup of the uploaded object and dataset row.
+
+This first API supports user-supplied files associated with a biological accession. It does not yet automatically ingest GEO FTP files, parse expression matrices, share public object downloads, or launch computational jobs. The GEO downloader in `computational_engine/geo_ingestion.py` remains a separate bounded ingestion component.

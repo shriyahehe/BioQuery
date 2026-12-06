@@ -1,10 +1,13 @@
 import asyncio
 import copy
+import hashlib
 import logging
 import json
 import os
 import re
 import time
+import tempfile
+from pathlib import Path
 from collections import OrderedDict, deque
 import xml.etree.ElementTree as ET
 from typing import Any
@@ -12,7 +15,7 @@ from urllib.parse import quote
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -477,6 +480,229 @@ async def get_pdb_structure(
     except RCSBProviderError as exc:
         logger.warning("RCSB PDB metadata request failed: %s", exc)
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+MAX_DATASET_UPLOAD_BYTES = 100 * 1024 * 1024
+DATASET_STORAGE_BUCKET = "bioquery-datasets"
+
+
+def _bearer_token(request: Request) -> str:
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(status_code=401, detail="A valid signed-in session is required.")
+    return token.strip()
+
+
+def _supabase_user_headers(token: str, *, prefer: str | None = None) -> dict[str, str]:
+    if not SUPABASE_URL or not SUPABASE_PUBLISHABLE_KEY:
+        raise HTTPException(status_code=503, detail="Dataset storage is not configured.")
+    headers = {
+        "apikey": SUPABASE_PUBLISHABLE_KEY,
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+    }
+    if prefer:
+        headers["Prefer"] = prefer
+    return headers
+
+
+@app.get("/api/datasets")
+async def list_user_datasets(
+    request: Request,
+    user: dict[str, Any] = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    """List dataset metadata visible to the authenticated user."""
+    token = _bearer_token(request)
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
+            response = await client.get(
+                f"{SUPABASE_URL}/rest/v1/datasets",
+                params={
+                    "select": "id,source,accession,title,organism,description,license,visibility,lifecycle,created_at",
+                    "order": "created_at.desc",
+                },
+                headers=_supabase_user_headers(token),
+            )
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        raise HTTPException(status_code=503, detail="Dataset registry is temporarily unavailable.") from exc
+    if response.status_code != 200:
+        logger.warning("Dataset registry list failed with HTTP %s", response.status_code)
+        raise HTTPException(status_code=502, detail="Could not retrieve dataset records.")
+    records = response.json()
+    if not isinstance(records, list):
+        raise HTTPException(status_code=502, detail="Dataset registry returned an invalid response.")
+    return {"datasets": records, "count": len(records)}
+
+
+@app.post("/api/datasets/upload", status_code=201)
+async def upload_dataset(
+    request: Request,
+    file: UploadFile = File(...),
+    source: str = Form(...),
+    accession: str = Form(...),
+    title: str = Form(...),
+    license_name: str | None = Form(default=None),
+    organism: str | None = Form(default=None),
+    description: str | None = Form(default=None),
+    user: dict[str, Any] = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    """Register a user-owned dataset and stream its artifact into private Storage."""
+    token = _bearer_token(request)
+    user_id = str(user["id"])
+    try:
+        dataset_source = DatasetSource(source)
+        dataset_reference = DatasetReference(dataset_source, accession)
+    except (ValueError, ContractError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    clean_title = title.strip()
+    if not clean_title or len(clean_title) > 1000:
+        raise HTTPException(status_code=422, detail="title must contain 1 to 1000 characters.")
+    if license_name is not None and len(license_name) > 250:
+        raise HTTPException(status_code=422, detail="license must be 250 characters or fewer.")
+    if organism is not None and len(organism) > 250:
+        raise HTTPException(status_code=422, detail="organism must be 250 characters or fewer.")
+    if description is not None and len(description) > 5000:
+        raise HTTPException(status_code=422, detail="description must be 5000 characters or fewer.")
+
+    filename = Path(file.filename or "dataset.bin").name
+    filename = re.sub(r"[^A-Za-z0-9._-]", "_", filename)[:128] or "dataset.bin"
+    suffix = Path(filename).suffix.lower().lstrip(".") or "data"
+    content_type = file.content_type or "application/octet-stream"
+    digest = hashlib.sha256()
+    total_bytes = 0
+    temp_path: Path | None = None
+    dataset_id: str | None = None
+    storage_key: str | None = None
+
+    try:
+        with tempfile.NamedTemporaryFile(prefix="bioquery-dataset-", suffix=".upload", delete=False) as handle:
+            temp_path = Path(handle.name)
+            while chunk := await file.read(1024 * 1024):
+                total_bytes += len(chunk)
+                if total_bytes > MAX_DATASET_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail="Dataset uploads are limited to 100 MB.")
+                digest.update(chunk)
+                handle.write(chunk)
+        if total_bytes == 0:
+            raise HTTPException(status_code=400, detail="The uploaded dataset file is empty.")
+
+        headers = _supabase_user_headers(token, prefer="return=representation")
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0)) as client:
+            dataset_response = await client.post(
+                f"{SUPABASE_URL}/rest/v1/datasets",
+                headers=headers,
+                json={
+                    "owner_id": user_id,
+                    "source": dataset_reference.source.value,
+                    "accession": dataset_reference.accession,
+                    "title": clean_title,
+                    "organism": organism,
+                    "description": description,
+                    "license": license_name,
+                    "visibility": "private",
+                    "lifecycle": "registered",
+                },
+            )
+            if dataset_response.status_code not in {200, 201}:
+                logger.warning("Dataset registration failed with HTTP %s", dataset_response.status_code)
+                raise HTTPException(status_code=502, detail="Could not register dataset metadata.")
+            dataset_rows = dataset_response.json()
+            if not isinstance(dataset_rows, list) or not dataset_rows:
+                raise HTTPException(status_code=502, detail="Dataset registry returned an invalid record.")
+            dataset_id = str(dataset_rows[0]["id"])
+            storage_key = f"{user_id}/{dataset_id}/{filename}"
+
+            from computational_engine.storage.supabase_storage import (
+                StorageProviderError,
+                upload_dataset_object,
+            )
+            try:
+                await upload_dataset_object(
+                    supabase_url=SUPABASE_URL,
+                    publishable_key=SUPABASE_PUBLISHABLE_KEY,
+                    access_token=token,
+                    user_id=user_id,
+                    object_key=storage_key,
+                    file_path=temp_path,
+                    content_type=content_type,
+                    client=client,
+                )
+                object_uploaded = True
+            except (StorageProviderError, ValueError) as exc:
+                raise HTTPException(status_code=502, detail="Could not store the dataset artifact.") from exc
+
+            version_response = await client.post(
+                f"{SUPABASE_URL}/rest/v1/dataset_versions",
+                headers=headers,
+                json={
+                    "dataset_id": dataset_id,
+                    "version": 1,
+                    "file_format": suffix,
+                    "size_bytes": total_bytes,
+                    "sha256": digest.hexdigest(),
+                    "storage_key": storage_key,
+                    "source_url": f"https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={dataset_reference.accession}"
+                    if dataset_reference.source == DatasetSource.NCBI_GEO
+                    else f"https://www.uniprot.org/uniprotkb/{dataset_reference.accession}"
+                    if dataset_reference.source == DatasetSource.UNIPROT
+                    else f"https://www.rcsb.org/structure/{dataset_reference.accession}",
+                },
+            )
+            if version_response.status_code not in {200, 201}:
+                logger.warning("Dataset version registration failed with HTTP %s", version_response.status_code)
+                from computational_engine.storage.supabase_storage import delete_dataset_object
+                await delete_dataset_object(
+                    supabase_url=SUPABASE_URL,
+                    publishable_key=SUPABASE_PUBLISHABLE_KEY,
+                    access_token=token,
+                    user_id=user_id,
+                    object_key=storage_key,
+                    client=client,
+                )
+                await client.delete(
+                    f"{SUPABASE_URL}/rest/v1/datasets",
+                    params={"id": f"eq.{dataset_id}"},
+                    headers=_supabase_user_headers(token),
+                )
+                raise HTTPException(status_code=502, detail="Could not register the dataset file version.")
+            version_created = True
+
+        version_rows = version_response.json()
+        return {
+            "dataset": dataset_rows[0],
+            "version": version_rows[0] if isinstance(version_rows, list) and version_rows else None,
+            "storage": {"bucket": DATASET_STORAGE_BUCKET, "private": True},
+        }
+    except HTTPException:
+        if dataset_id and not version_created:
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=3.0)) as cleanup_client:
+                    if object_uploaded and storage_key:
+                        from computational_engine.storage.supabase_storage import delete_dataset_object
+                        await delete_dataset_object(
+                            supabase_url=SUPABASE_URL,
+                            publishable_key=SUPABASE_PUBLISHABLE_KEY,
+                            access_token=token,
+                            user_id=user_id,
+                            object_key=storage_key,
+                            client=cleanup_client,
+                        )
+                    await cleanup_client.delete(
+                        f"{SUPABASE_URL}/rest/v1/datasets",
+                        params={"id": f"eq.{dataset_id}"},
+                        headers=_supabase_user_headers(token),
+                    )
+            except Exception as cleanup_exc:
+                logger.error("Dataset upload rollback failed for %s: %s", dataset_id, cleanup_exc)
+        raise
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        logger.warning("Dataset upload request failed: %s", exc)
+        raise HTTPException(status_code=503, detail="Dataset storage is temporarily unavailable.") from exc
+    finally:
+        await file.close()
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
 
 @app.get("/api/intelligence/trends")
