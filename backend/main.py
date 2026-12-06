@@ -613,7 +613,7 @@ async def upload_dataset(
             if not isinstance(dataset_rows, list) or not dataset_rows:
                 raise HTTPException(status_code=502, detail="Dataset registry returned an invalid record.")
             dataset_id = str(dataset_rows[0]["id"])
-            storage_key = f"{user_id}/{dataset_id}/{filename}"
+            storage_key = f"{user_id}/{dataset_id}/{storage_filename}"
 
             from computational_engine.storage.supabase_storage import (
                 StorageProviderError,
@@ -830,7 +830,8 @@ async def ingest_geo_dataset(
     if selected is None:
         raise HTTPException(status_code=400, detail="Select a processed file from the GEO file listing.")
     filename = str(selected["filename"])
-    suffix = Path(filename).suffix.lower().lstrip(".") or "data"
+    storage_filename = re.sub(r"[^A-Za-z0-9._-]", "_", filename)[:128] or "geo_dataset.data"
+    suffix = ".".join(part.lstrip(".") for part in Path(filename).suffixes).lower() or "data"
 
     temp_path: Path | None = None
     dataset_id: str | None = None
