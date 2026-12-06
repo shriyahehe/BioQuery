@@ -395,6 +395,19 @@ function DatasetLibrary() {
                 </tbody>
               </table>
             </div>
+            {(lastPreview.sample_metadata_preview as Array<{ sample_accession: string; title?: string | null; source_name?: string | null; characteristics?: Record<string, string> }> | undefined)?.length ? (
+              <div className="border-t border-[#e5ebe2] px-5 py-4">
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#718273]">Sample annotations · preview</p>
+                <div className="space-y-2">
+                  {(lastPreview.sample_metadata_preview as Array<{ sample_accession: string; title?: string | null; source_name?: string | null; characteristics?: Record<string, string> }>).slice(0, 5).map((sample) => (
+                    <div key={sample.sample_accession} className="rounded-lg bg-[#f7f9f5] px-3 py-2">
+                      <p className="text-[10px] font-semibold text-[#45634b]">{sample.sample_accession} · {sample.title || sample.source_name || 'Sample'}</p>
+                      <p className="mt-1 text-[10px] leading-4 text-[#829087]">{Object.values(sample.characteristics ?? {}).join(' · ')}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             <p className="px-5 pb-4 text-[10px] leading-5 text-[#89968a]">
               {String(lastPreview.interpretation_warning ?? '')}
             </p>
