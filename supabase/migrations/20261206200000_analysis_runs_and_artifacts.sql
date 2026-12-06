@@ -5,7 +5,7 @@ create table if not exists public.analysis_runs (
     id uuid primary key default gen_random_uuid(),
     owner_id uuid not null references auth.users(id) on delete cascade,
     dataset_id uuid not null references public.datasets(id) on delete restrict,
-    dataset_version_id uuid references public.dataset_versions(id) on delete set null,
+    dataset_version_id uuid,
     analysis_type text not null check (analysis_type in (
         'dataset_qc', 'differential_expression', 'protein_sequence', 'protein_structure'
     )),
@@ -40,6 +40,15 @@ create table if not exists public.dataset_artifacts (
     check (dataset_id is not null or analysis_run_id is not null)
 );
 
+alter table public.dataset_versions
+    add constraint dataset_versions_id_dataset_unique unique (id, dataset_id);
+
+alter table public.analysis_runs
+    add constraint analysis_runs_version_matches_dataset_fk
+    foreign key (dataset_version_id, dataset_id)
+    references public.dataset_versions(id, dataset_id)
+    on delete restrict;
+
 create index if not exists analysis_runs_owner_created_idx
     on public.analysis_runs(owner_id, created_at desc);
 create index if not exists analysis_runs_dataset_idx
@@ -72,7 +81,13 @@ with check (
 create policy "Owners can update their analysis runs"
 on public.analysis_runs for update to authenticated
 using (owner_id = (select auth.uid()))
-with check (owner_id = (select auth.uid()));
+with check (
+    owner_id = (select auth.uid())
+    and exists (
+        select 1 from public.datasets d
+        where d.id = dataset_id and d.owner_id = (select auth.uid())
+    )
+);
 
 create policy "Owners can delete their analysis runs"
 on public.analysis_runs for delete to authenticated
@@ -105,7 +120,23 @@ with check (
 create policy "Owners can update their artifacts"
 on public.dataset_artifacts for update to authenticated
 using (owner_id = (select auth.uid()))
-with check (owner_id = (select auth.uid()));
+with check (
+    owner_id = (select auth.uid())
+    and (
+        dataset_id is null
+        or exists (
+            select 1 from public.datasets d
+            where d.id = dataset_id and d.owner_id = (select auth.uid())
+        )
+    )
+    and (
+        analysis_run_id is null
+        or exists (
+            select 1 from public.analysis_runs r
+            where r.id = analysis_run_id and r.owner_id = (select auth.uid())
+        )
+    )
+);
 
 create policy "Owners can delete their artifacts"
 on public.dataset_artifacts for delete to authenticated
