@@ -943,6 +943,25 @@ async def ingest_geo_dataset(
                 logger.error("GEO ingestion rollback failed for %s: %s", dataset_id, cleanup_exc)
         raise
     except (StorageProviderError, ValueError) as exc:
+        if dataset_id and not version_created:
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=3.0)) as cleanup_client:
+                    if object_uploaded and storage_key:
+                        await delete_dataset_object(
+                            supabase_url=SUPABASE_URL,
+                            publishable_key=SUPABASE_PUBLISHABLE_KEY,
+                            access_token=token,
+                            user_id=user_id,
+                            object_key=storage_key,
+                            client=cleanup_client,
+                        )
+                    await cleanup_client.delete(
+                        f"{SUPABASE_URL}/rest/v1/datasets",
+                        params={"id": f"eq.{dataset_id}"},
+                        headers=_supabase_user_headers(token),
+                    )
+            except Exception as cleanup_exc:
+                logger.error("GEO ingestion rollback failed for %s: %s", dataset_id, cleanup_exc)
         logger.warning("GEO ingestion failed: %s", exc)
         raise HTTPException(status_code=502, detail="Could not store the selected GEO dataset file.") from exc
     except (httpx.TimeoutException, httpx.NetworkError, RuntimeError) as exc:
