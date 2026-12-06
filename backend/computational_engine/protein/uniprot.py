@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-import re
+import math
 
 import httpx
 
@@ -53,6 +53,8 @@ async def _request_fasta(accession: str) -> str:
 
 async def analyze_uniprot_accession(accession: str, *, ph: float = 7.0) -> dict:
     """Fetch a UniProtKB accession, verify its FASTA identity, and analyze it."""
+    if isinstance(ph, bool) or not isinstance(ph, (int, float)) or not math.isfinite(ph) or not 0 <= ph <= 14:
+        raise ContractError("pH must be a finite number between 0 and 14")
     try:
         reference = DatasetReference(DatasetSource.UNIPROT, accession)
     except ContractError:
