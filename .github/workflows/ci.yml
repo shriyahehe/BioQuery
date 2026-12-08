@@ -3,9 +3,9 @@ name: BioQuery CI
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/geo-ingestion-dataset-qc]
   pull_request:
-    branches: [main, phase1-computational-foundation, feature/protein-provenance-manifest, feature/rcsb-protein-structure-metadata]
+    branches: [main, phase1-computational-foundation, feature/protein-provenance-manifest, feature/rcsb-protein-structure-metadata, feature/geo-ingestion-dataset-qc]
 
 permissions:
   contents: read

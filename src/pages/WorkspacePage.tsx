@@ -7,6 +7,7 @@ import ResearchOverview from '../components/ResearchOverview'
 import ResearchWorkspace from '../components/ResearchWorkspace'
 import SavedPapers from '../components/SavedPapers'
 import ProteinAnalysisPanel from '../components/ProteinAnalysisPanel'
+import DatasetLibrary from '../components/DatasetLibrary'
 
 import { getCurrentUser, signOut } from '../lib/auth'
 import ThemeToggle from '../components/ThemeToggle'
@@ -129,6 +130,11 @@ function WorkspacePage() {
       {/* RESEARCH OVERVIEW */}
       <div className="relative z-0">
         <ResearchOverview />
+      </div>
+
+      {/* BIOLOGICAL DATASETS */}
+      <div className="relative z-0">
+        <DatasetLibrary />
       </div>
 
       {/* PROTEIN SEQUENCE ANALYSIS */}

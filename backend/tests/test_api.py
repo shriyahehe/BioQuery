@@ -225,3 +225,31 @@ def test_protein_analysis_endpoint_maps_provider_failure_to_502(monkeypatch):
 
     assert response.status_code == 502
     assert "temporarily unavailable" in response.json()["error"]
+
+
+
+def test_geo_processed_file_discovery_endpoint(monkeypatch):
+    async def fake_listing(accession):
+        assert accession == "GSE12345"
+        return {
+            "accession": accession,
+            "directory_url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE12nnn/GSE12345/suppl/",
+            "files": [{"filename": "GSE12345_series_matrix.txt.gz", "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE12nnn/GSE12345/suppl/GSE12345_series_matrix.txt.gz", "file_type": "series_matrix"}],
+            "count": 1,
+        }
+
+    monkeypatch.setattr(
+        "computational_engine.geo_ingestion.list_geo_processed_files",
+        fake_listing,
+    )
+    response = client.get("/api/biological/geo/GSE12345/files")
+
+    assert response.status_code == 200
+    assert response.json()["count"] == 1
+    assert response.json()["files"][0]["file_type"] == "series_matrix"
+
+
+def test_geo_processed_file_discovery_rejects_invalid_accession():
+    response = client.get("/api/biological/geo/not-a-geo-id/files")
+
+    assert response.status_code == 400
