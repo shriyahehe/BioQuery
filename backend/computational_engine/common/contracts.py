@@ -12,7 +12,7 @@ import json
 import math
 import re
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 
 class ContractError(ValueError):
@@ -26,6 +26,7 @@ class DatasetSource(str, Enum):
 
 
 class AnalysisType(str, Enum):
+    DATASET_QC = "dataset_qc"
     DIFFERENTIAL_EXPRESSION = "differential_expression"
     PROTEIN_SEQUENCE = "protein_sequence"
     PROTEIN_STRUCTURE = "protein_structure"
@@ -49,6 +50,7 @@ _ACCESSION_PATTERNS = {
 }
 
 _ANALYSIS_SOURCE = {
+    AnalysisType.DATASET_QC: DatasetSource.NCBI_GEO,
     AnalysisType.DIFFERENTIAL_EXPRESSION: DatasetSource.NCBI_GEO,
     AnalysisType.PROTEIN_SEQUENCE: DatasetSource.UNIPROT,
     AnalysisType.PROTEIN_STRUCTURE: DatasetSource.RCSB_PDB,
@@ -68,6 +70,8 @@ class DatasetReference:
     accession: str
     source_url: str | None = None
     organism: str | None = None
+    dataset_id: str | None = None
+    dataset_version_id: str | None = None
 
     def __post_init__(self) -> None:
         try:
@@ -83,6 +87,22 @@ class DatasetReference:
             raise ContractError("source_url must be an HTTP(S) URL")
         if self.organism is not None and not self.organism.strip():
             raise ContractError("organism must be omitted or a non-empty string")
+
+        for field_name in ("dataset_id", "dataset_version_id"):
+            value = getattr(self, field_name)
+            if value is not None:
+                if not isinstance(value, str):
+                    raise ContractError(f"{field_name} must be a UUID string")
+                try:
+                    normalized = str(UUID(value))
+                except (ValueError, AttributeError) as exc:
+                    raise ContractError(f"{field_name} must be a valid UUID") from exc
+                object.__setattr__(self, field_name, normalized)
+
+        if (self.dataset_id is None) != (self.dataset_version_id is None):
+            raise ContractError(
+                "dataset_id and dataset_version_id must be provided together"
+            )
 
 
 @dataclass(frozen=True)
@@ -130,6 +150,11 @@ class AnalysisJob:
                 f"{analysis_type.value} requires {expected_source.value} data, "
                 f"not {self.dataset.source.value}"
             )
+        if analysis_type == AnalysisType.DATASET_QC:
+            if not self.dataset.dataset_id or not self.dataset.dataset_version_id:
+                raise ContractError(
+                    "dataset_qc requires registered dataset_id and dataset_version_id"
+                )
         if not self.job_id.strip():
             raise ContractError("job_id must not be empty")
         if self.schema_version != "1.0":
@@ -154,6 +179,8 @@ class AnalysisJob:
                 "accession": self.dataset.accession,
                 "source_url": self.dataset.source_url,
                 "organism": self.dataset.organism,
+                "dataset_id": self.dataset.dataset_id,
+                "dataset_version_id": self.dataset.dataset_version_id,
             },
             "parameters": self.parameters,
             "resources": asdict(self.resources),
@@ -178,6 +205,8 @@ class AnalysisJob:
                     accession=dataset_data["accession"],
                     source_url=dataset_data.get("source_url"),
                     organism=dataset_data.get("organism"),
+                    dataset_id=dataset_data.get("dataset_id"),
+                    dataset_version_id=dataset_data.get("dataset_version_id"),
                 ),
                 parameters=payload.get("parameters", {}),
                 resources=ResourceRequirements(**payload.get("resources", {})),
