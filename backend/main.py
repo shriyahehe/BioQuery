@@ -2092,7 +2092,6 @@ Keep proposed methods realistic and directly connected to the paper and selected
 
 
 class DatasetQCRequest(BaseModel):
-    dataset_id: str = Field(min_length=36, max_length=36)
     dataset_version_id: str = Field(min_length=36, max_length=36)
 
 
@@ -2317,6 +2316,13 @@ async def run_dataset_qc(
             if update.status_code not in {200, 204}:
                 raise HTTPException(status_code=502, detail="QC report was created but run status could not be finalized.")
 
+            report["artifact"] = {
+                "id": artifact_record.get("id") if artifact_record else None,
+                "artifact_type": "qc_report",
+                "file_format": "json",
+                "size_bytes": len(report_bytes),
+                "sha256": hashlib.sha256(report_bytes).hexdigest(),
+            }
             return report
 
     except MatrixValidationError as exc:
