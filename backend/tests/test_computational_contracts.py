@@ -152,3 +152,65 @@ def test_provenance_manifest_cannot_be_finalized_twice():
     manifest.finish("failed", warning="test failure")
     with pytest.raises(ValueError, match="already"):
         manifest.finish("succeeded")
+
+
+
+def test_geo_dataset_qc_job_round_trips_json_with_pinned_version():
+    job = AnalysisJob(
+        analysis_type=AnalysisType.DATASET_QC,
+        dataset=DatasetReference(
+            DatasetSource.NCBI_GEO,
+            "GSE12345",
+            dataset_id="11111111-1111-4111-8111-111111111111",
+            dataset_version_id="22222222-2222-4222-8222-222222222222",
+        ),
+        parameters={"check_missingness": True},
+    )
+
+    restored = AnalysisJob.from_json(job.to_json())
+
+    assert restored.to_dict() == job.to_dict()
+    assert restored.analysis_type == AnalysisType.DATASET_QC
+    assert restored.dataset.source == DatasetSource.NCBI_GEO
+    assert restored.dataset.dataset_id == job.dataset.dataset_id
+    assert restored.dataset.dataset_version_id == job.dataset.dataset_version_id
+
+
+def test_dataset_qc_requires_registered_dataset_version():
+    with pytest.raises(ContractError, match="registered dataset_id"):
+        AnalysisJob(
+            analysis_type=AnalysisType.DATASET_QC,
+            dataset=DatasetReference(DatasetSource.NCBI_GEO, "GSE12345"),
+        )
+
+
+def test_dataset_reference_requires_both_registered_ids():
+    with pytest.raises(ContractError, match="provided together"):
+        DatasetReference(
+            DatasetSource.NCBI_GEO,
+            "GSE12345",
+            dataset_id="11111111-1111-4111-8111-111111111111",
+        )
+
+
+def test_dataset_reference_rejects_invalid_registered_uuid():
+    with pytest.raises(ContractError, match="valid UUID"):
+        DatasetReference(
+            DatasetSource.NCBI_GEO,
+            "GSE12345",
+            dataset_id="not-a-uuid",
+            dataset_version_id="22222222-2222-4222-8222-222222222222",
+        )
+
+
+def test_dataset_qc_requires_geo_repository():
+    with pytest.raises(ContractError, match="requires ncbi_geo"):
+        AnalysisJob(
+            analysis_type=AnalysisType.DATASET_QC,
+            dataset=DatasetReference(
+                DatasetSource.UNIPROT,
+                "P04637",
+                dataset_id="11111111-1111-4111-8111-111111111111",
+                dataset_version_id="22222222-2222-4222-8222-222222222222",
+            ),
+        )
