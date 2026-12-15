@@ -2351,7 +2351,7 @@ async def run_dataset_qc(
                     await failure_client.patch(
                         f"{SUPABASE_URL}/rest/v1/analysis_runs",
                         params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
-                        headers=_supabase_user_headers(token),
+                        headers=_supabase_service_headers(),
                         json={
                             "status": "failed",
                             "error_code": f"HTTP_{exc.status_code}",
@@ -2369,7 +2369,7 @@ async def run_dataset_qc(
                     await failure_client.patch(
                         f"{SUPABASE_URL}/rest/v1/analysis_runs",
                         params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
-                        headers=_supabase_user_headers(token),
+                        headers=_supabase_service_headers(),
                         json={
                             "status": "failed",
                             "error_code": "UPSTREAM_UNAVAILABLE",
