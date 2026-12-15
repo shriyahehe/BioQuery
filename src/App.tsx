@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 
-import LandingPage from './pages/LandingPage'
-import WorkspacePage from './pages/WorkspacePage'
+const LandingPage = lazy(() => import('./pages/LandingPage'))
+const WorkspacePage = lazy(() => import('./pages/WorkspacePage'))
 
 function App() {
   const [path, setPath] = useState(window.location.pathname)
@@ -15,7 +15,11 @@ function App() {
     return () => window.removeEventListener('popstate', handleNavigation)
   }, [])
 
-  return path === '/workspace' ? <WorkspacePage /> : <LandingPage />
+  return (
+    <Suspense fallback={<div className="p-6">Loading BioQuery...</div>}>
+      {path === '/workspace' ? <WorkspacePage /> : <LandingPage />}
+    </Suspense>
+  )
 }
 
 export default App
