@@ -524,6 +524,26 @@ def _supabase_service_headers(*, prefer: str | None = None) -> dict[str, str]:
     return headers
 
 
+def _qc_persistence_succeeded(
+    response: httpx.Response,
+    *,
+    operation: str,
+    run_id: str,
+    accepted_statuses: set[int] | None = None,
+) -> bool:
+    """Check a Supabase write response without logging provider response bodies."""
+    accepted = accepted_statuses or {200, 204}
+    if response.status_code in accepted:
+        return True
+    logger.error(
+        "Supabase QC persistence operation '%s' failed for run %s (HTTP %s)",
+        operation,
+        run_id,
+        response.status_code,
+    )
+    return False
+
+
 @app.get("/api/datasets")
 async def list_user_datasets(
     request: Request,
@@ -2195,12 +2215,14 @@ async def run_dataset_qc(
                 raise HTTPException(status_code=502, detail="Could not create the analysis run.")
             run_created = True
 
-            await client.patch(
+            running_update = await client.patch(
                 f"{SUPABASE_URL}/rest/v1/analysis_runs",
                 params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
                 headers=_supabase_service_headers(),
                 json={"status": "running", "started_at": started_at.isoformat()},
             )
+            if not _qc_persistence_succeeded(running_update, operation="mark_running", run_id=run_id):
+                raise HTTPException(status_code=502, detail="Could not start the analysis run.")
 
             object_key = str(version["storage_key"])
             download_url = (
@@ -2291,6 +2313,11 @@ async def run_dataset_qc(
                 if artifact_response.status_code not in {200, 201}:
                     logger.warning("QC report artifact registration failed (HTTP %s)", artifact_response.status_code)
                     raise HTTPException(status_code=502, detail="QC completed but its report could not be registered.")
+                artifact_rows = artifact_response.json()
+                if not isinstance(artifact_rows, list) or not artifact_rows or not isinstance(artifact_rows[0], dict):
+                    logger.error("QC report artifact registration returned an invalid representation for run %s", run_id)
+                    raise HTTPException(status_code=502, detail="QC report was stored but its registry record was invalid.")
+                artifact_record = artifact_rows[0]
             finally:
                 if report_path is not None:
                     report_path.unlink(missing_ok=True)
@@ -2313,7 +2340,7 @@ async def run_dataset_qc(
                     "finished_at": finished_at.isoformat(),
                 },
             )
-            if update.status_code not in {200, 204}:
+            if not _qc_persistence_succeeded(update, operation="mark_succeeded", run_id=run_id):
                 raise HTTPException(status_code=502, detail="QC report was created but run status could not be finalized.")
 
             report["artifact"] = {
@@ -2330,7 +2357,7 @@ async def run_dataset_qc(
         if run_created:
             try:
                 async with httpx.AsyncClient(timeout=10.0) as failure_client:
-                    await failure_client.patch(
+                    failure_response = await failure_client.patch(
                         f"{SUPABASE_URL}/rest/v1/analysis_runs",
                         params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
                         headers=_supabase_service_headers(),
@@ -2341,6 +2368,9 @@ async def run_dataset_qc(
                             "finished_at": datetime.now(timezone.utc).isoformat(),
                         },
                     )
+                    _qc_persistence_succeeded(
+                        failure_response, operation="mark_failed_validation", run_id=run_id
+                    )
             except Exception:
                 logger.exception("Could not persist failed QC run %s", run_id)
         raise HTTPException(status_code=422, detail=detail) from exc
@@ -2348,16 +2378,19 @@ async def run_dataset_qc(
         if run_created:
             try:
                 async with httpx.AsyncClient(timeout=10.0) as failure_client:
-                    await failure_client.patch(
+                    failure_response = await failure_client.patch(
                         f"{SUPABASE_URL}/rest/v1/analysis_runs",
                         params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
-                        headers=_supabase_user_headers(token),
+                        headers=_supabase_service_headers(),
                         json={
                             "status": "failed",
                             "error_code": f"HTTP_{exc.status_code}",
                             "error_message": str(exc.detail)[:1000],
                             "finished_at": datetime.now(timezone.utc).isoformat(),
                         },
+                    )
+                    _qc_persistence_succeeded(
+                        failure_response, operation="mark_failed_http", run_id=run_id
                     )
             except Exception:
                 logger.exception("Could not persist failed QC run %s", run_id)
@@ -2366,16 +2399,19 @@ async def run_dataset_qc(
         if run_created:
             try:
                 async with httpx.AsyncClient(timeout=10.0) as failure_client:
-                    await failure_client.patch(
+                    failure_response = await failure_client.patch(
                         f"{SUPABASE_URL}/rest/v1/analysis_runs",
                         params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
-                        headers=_supabase_user_headers(token),
+                        headers=_supabase_service_headers(),
                         json={
                             "status": "failed",
                             "error_code": "UPSTREAM_UNAVAILABLE",
                             "error_message": "Dataset storage or registry was temporarily unavailable.",
                             "finished_at": datetime.now(timezone.utc).isoformat(),
                         },
+                    )
+                    _qc_persistence_succeeded(
+                        failure_response, operation="mark_failed_upstream", run_id=run_id
                     )
             except Exception:
                 logger.exception("Could not persist failed QC run %s", run_id)
