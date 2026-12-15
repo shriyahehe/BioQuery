@@ -2071,3 +2071,326 @@ Keep proposed methods realistic and directly connected to the paper and selected
         raise HTTPException(status_code=502, detail="Gemini returned an invalid research plan.") from exc
 
     return {"researchPlan": research_plan}
+
+
+class DatasetQCRequest(BaseModel):
+    dataset_id: str = Field(min_length=36, max_length=36)
+    dataset_version_id: str = Field(min_length=36, max_length=36)
+
+
+@app.post("/api/datasets/{dataset_id}/qc", status_code=201)
+async def run_dataset_qc(
+    dataset_id: str,
+    payload: DatasetQCRequest,
+    request: Request,
+    user: dict[str, Any] = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    """Run synchronous QC against one exact, user-owned immutable dataset version."""
+    import platform
+    import tempfile
+    from datetime import datetime, timezone
+    from uuid import UUID
+
+    from computational_engine.geo_matrix import MatrixValidationError, inspect_geo_series_matrix
+    from computational_engine.common.provenance import (
+        InputFingerprint,
+        ProvenanceManifest,
+        sha256_file,
+    )
+    from computational_engine.storage.supabase_storage import (
+        StorageProviderError,
+        upload_dataset_object,
+    )
+
+    token = _bearer_token(request)
+    user_id = str(user.get("id") or "")
+    try:
+        dataset_uuid = str(UUID(dataset_id))
+        version_uuid = str(UUID(payload.dataset_version_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Dataset and version IDs must be valid UUIDs.") from exc
+    if dataset_uuid != dataset_id.lower():
+        dataset_id = dataset_uuid
+
+    headers = _supabase_user_headers(token, prefer="return=representation")
+    run_id = str(UUID(int=__import__("uuid").uuid4().int))
+    started_at = datetime.now(timezone.utc)
+    temp_path: Path | None = None
+    run_created = False
+
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=5.0)) as client:
+            dataset_response = await client.get(
+                f"{SUPABASE_URL}/rest/v1/datasets",
+                params={
+                    "id": f"eq.{dataset_id}",
+                    "owner_id": f"eq.{user_id}",
+                    "select": "id,owner_id,source,accession,title,organism,lifecycle,dataset_versions(id,version,file_format,size_bytes,sha256,storage_key,source_url)",
+                    "limit": "1",
+                },
+                headers=_supabase_user_headers(token),
+            )
+            if dataset_response.status_code != 200:
+                raise HTTPException(status_code=502, detail="Could not verify dataset ownership.")
+            datasets = dataset_response.json()
+            if not isinstance(datasets, list) or not datasets:
+                raise HTTPException(status_code=404, detail="Owned dataset was not found.")
+            dataset = datasets[0]
+            if dataset.get("source") != "ncbi_geo":
+                raise HTTPException(status_code=422, detail="Dataset QC currently supports NCBI GEO datasets only.")
+            versions = dataset.get("dataset_versions") or []
+            version = next((item for item in versions if item.get("id") == version_uuid), None)
+            if version is None:
+                raise HTTPException(status_code=404, detail="The selected version does not belong to this dataset.")
+            if dataset.get("lifecycle") != "available":
+                raise HTTPException(status_code=409, detail="Dataset is not available for analysis.")
+
+            job = AnalysisJob(
+                analysis_type=AnalysisType.DATASET_QC,
+                dataset=DatasetReference(
+                    source=DatasetSource.NCBI_GEO,
+                    accession=dataset["accession"],
+                    source_url=version.get("source_url"),
+                    organism=dataset.get("organism"),
+                    dataset_id=dataset_id,
+                    dataset_version_id=version_uuid,
+                ),
+                parameters={"preview_rows": 10, "preview_columns": 20},
+                job_id=run_id,
+            )
+            insert_run = await client.post(
+                f"{SUPABASE_URL}/rest/v1/analysis_runs",
+                headers=headers,
+                json={
+                    "id": run_id,
+                    "owner_id": user_id,
+                    "dataset_id": dataset_id,
+                    "dataset_version_id": version_uuid,
+                    "analysis_type": "dataset_qc",
+                    "status": "queued",
+                    "parameters": job.to_dict()["parameters"],
+                    "software_versions": {"python": platform.python_version()},
+                    "input_fingerprints": [],
+                },
+            )
+            if insert_run.status_code not in {200, 201}:
+                logger.warning("Could not create QC run (HTTP %s)", insert_run.status_code)
+                raise HTTPException(status_code=502, detail="Could not create the analysis run.")
+            run_created = True
+
+            await client.patch(
+                f"{SUPABASE_URL}/rest/v1/analysis_runs",
+                params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
+                headers=_supabase_user_headers(token),
+                json={"status": "running", "started_at": started_at.isoformat()},
+            )
+
+            object_key = str(version["storage_key"])
+            download_url = (
+                f"{SUPABASE_URL}/storage/v1/object/authenticated/{DATASET_STORAGE_BUCKET}/"
+                + quote(object_key, safe="/")
+            )
+            download = await client.get(
+                download_url,
+                headers={
+                    "apikey": SUPABASE_PUBLISHABLE_KEY,
+                    "Authorization": f"Bearer {token}",
+                },
+            )
+            if download.status_code != 200:
+                raise HTTPException(status_code=502, detail="Could not retrieve the selected private dataset version.")
+            if len(download.content) == 0 or len(download.content) > MAX_DATASET_UPLOAD_BYTES:
+                raise HTTPException(status_code=422, detail="Dataset file is empty or exceeds the 100 MB QC limit.")
+
+            suffix = ".gz" if str(version.get("file_format", "")).endswith("gz") else ".tsv"
+            with tempfile.NamedTemporaryFile(prefix="bioquery-qc-", suffix=suffix, delete=False) as handle:
+                temp_path = Path(handle.name)
+                handle.write(download.content)
+
+            actual_sha = sha256_file(temp_path)
+            if actual_sha != version.get("sha256"):
+                raise HTTPException(status_code=409, detail="Stored dataset checksum does not match its registered version.")
+
+            preview = inspect_geo_series_matrix(temp_path)
+            finished_at = datetime.now(timezone.utc)
+            fingerprint = InputFingerprint(
+                logical_name=f"{dataset['accession']}_v{version['version']}",
+                sha256=actual_sha,
+                size_bytes=len(download.content),
+                source=version.get("source_url"),
+            )
+            manifest = ProvenanceManifest(
+                job_id=run_id,
+                pipeline_name="geo_series_matrix_qc",
+                pipeline_version="1.0.0",
+                parameters=job.to_dict()["parameters"],
+                software_versions={"python": platform.python_version()},
+                inputs=[fingerprint],
+                started_at=started_at,
+            )
+            manifest.finish("succeeded")
+            report = {
+                "analysis_run_id": run_id,
+                "dataset_id": dataset_id,
+                "dataset_version_id": version_uuid,
+                "accession": dataset["accession"],
+                "version": version["version"],
+                "qc": preview,
+                "provenance": manifest.to_dict(),
+            }
+
+            report_bytes = json.dumps(report, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+            report_path: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile(prefix="bioquery-qc-report-", suffix=".json", delete=False) as report_handle:
+                    report_path = Path(report_handle.name)
+                    report_handle.write(report_bytes)
+                artifact_key = f"{user_id}/{dataset_id}/qc-{run_id}.json"
+                await upload_dataset_object(
+                    supabase_url=SUPABASE_URL,
+                    publishable_key=SUPABASE_PUBLISHABLE_KEY,
+                    access_token=token,
+                    user_id=user_id,
+                    object_key=artifact_key,
+                    file_path=report_path,
+                    content_type="application/json",
+                    client=client,
+                )
+                artifact_response = await client.post(
+                    f"{SUPABASE_URL}/rest/v1/dataset_artifacts",
+                    headers=headers,
+                    json={
+                        "owner_id": user_id,
+                        "dataset_id": dataset_id,
+                        "analysis_run_id": run_id,
+                        "artifact_type": "qc_report",
+                        "file_format": "json",
+                        "size_bytes": len(report_bytes),
+                        "sha256": hashlib.sha256(report_bytes).hexdigest(),
+                        "storage_key": artifact_key,
+                        "metadata": {"schema_version": "1.0"},
+                    },
+                )
+                if artifact_response.status_code not in {200, 201}:
+                    logger.warning("QC report artifact registration failed (HTTP %s)", artifact_response.status_code)
+                    raise HTTPException(status_code=502, detail="QC completed but its report could not be registered.")
+            finally:
+                if report_path is not None:
+                    report_path.unlink(missing_ok=True)
+
+            update = await client.patch(
+                f"{SUPABASE_URL}/rest/v1/analysis_runs",
+                params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
+                headers=_supabase_user_headers(token),
+                json={
+                    "status": "succeeded",
+                    "result_summary": {
+                        "feature_count": preview["feature_count"],
+                        "sample_count": preview["sample_count"],
+                        "numeric_fraction": preview["numeric_fraction"],
+                        "missing_cells": preview["missing_cells"],
+                        "duplicate_feature_ids": preview["duplicate_feature_ids"],
+                    },
+                    "input_fingerprints": [fingerprint.__dict__],
+                    "provenance_manifest": manifest.to_dict(),
+                    "finished_at": finished_at.isoformat(),
+                },
+            )
+            if update.status_code not in {200, 204}:
+                raise HTTPException(status_code=502, detail="QC report was created but run status could not be finalized.")
+
+            return report
+
+    except MatrixValidationError as exc:
+        detail = f"Dataset QC validation failed: {exc}"
+        if run_created:
+            try:
+                async with httpx.AsyncClient(timeout=10.0) as failure_client:
+                    await failure_client.patch(
+                        f"{SUPABASE_URL}/rest/v1/analysis_runs",
+                        params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
+                        headers=_supabase_user_headers(token),
+                        json={
+                            "status": "failed",
+                            "error_code": "MATRIX_VALIDATION_FAILED",
+                            "error_message": detail,
+                            "finished_at": datetime.now(timezone.utc).isoformat(),
+                        },
+                    )
+            except Exception:
+                logger.exception("Could not persist failed QC run %s", run_id)
+        raise HTTPException(status_code=422, detail=detail) from exc
+    except HTTPException as exc:
+        if run_created:
+            try:
+                async with httpx.AsyncClient(timeout=10.0) as failure_client:
+                    await failure_client.patch(
+                        f"{SUPABASE_URL}/rest/v1/analysis_runs",
+                        params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
+                        headers=_supabase_user_headers(token),
+                        json={
+                            "status": "failed",
+                            "error_code": f"HTTP_{exc.status_code}",
+                            "error_message": str(exc.detail)[:1000],
+                            "finished_at": datetime.now(timezone.utc).isoformat(),
+                        },
+                    )
+            except Exception:
+                logger.exception("Could not persist failed QC run %s", run_id)
+        raise
+    except (httpx.TimeoutException, httpx.NetworkError, StorageProviderError) as exc:
+        if run_created:
+            try:
+                async with httpx.AsyncClient(timeout=10.0) as failure_client:
+                    await failure_client.patch(
+                        f"{SUPABASE_URL}/rest/v1/analysis_runs",
+                        params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
+                        headers=_supabase_user_headers(token),
+                        json={
+                            "status": "failed",
+                            "error_code": "UPSTREAM_UNAVAILABLE",
+                            "error_message": "Dataset storage or registry was temporarily unavailable.",
+                            "finished_at": datetime.now(timezone.utc).isoformat(),
+                        },
+                    )
+            except Exception:
+                logger.exception("Could not persist failed QC run %s", run_id)
+        raise HTTPException(status_code=503, detail="Dataset QC is temporarily unavailable.") from exc
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+
+@app.get("/api/datasets/{dataset_id}/analysis-runs")
+async def list_dataset_analysis_runs(
+    dataset_id: str,
+    request: Request,
+    user: dict[str, Any] = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    """List persisted analysis runs for one dataset owned by the caller."""
+    token = _bearer_token(request)
+    user_id = str(user.get("id") or "")
+    try:
+        UUID(dataset_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Dataset ID must be a valid UUID.") from exc
+
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
+            response = await client.get(
+                f"{SUPABASE_URL}/rest/v1/analysis_runs",
+                params={
+                    "dataset_id": f"eq.{dataset_id}",
+                    "owner_id": f"eq.{user_id}",
+                    "select": "id,dataset_id,dataset_version_id,analysis_type,status,parameters,result_summary,provenance_manifest,error_code,error_message,started_at,finished_at,created_at",
+                    "order": "created_at.desc",
+                    "limit": "50",
+                },
+                headers=_supabase_user_headers(token),
+            )
+            if response.status_code != 200:
+                raise HTTPException(status_code=502, detail="Could not retrieve analysis history.")
+            records = response.json()
+            return {"analysis_runs": records, "count": len(records)}
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        raise HTTPException(status_code=503, detail="Analysis history is temporarily unavailable.") from exc
