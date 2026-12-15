@@ -140,6 +140,7 @@ SUPABASE_PUBLISHABLE_KEY = (
     or os.getenv("SUPABASE_ANON_KEY")
     or ""
 )
+SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 
 
 async def require_authenticated_user(request: Request) -> dict[str, Any]:
@@ -499,6 +500,23 @@ def _supabase_user_headers(token: str, *, prefer: str | None = None) -> dict[str
     headers = {
         "apikey": SUPABASE_PUBLISHABLE_KEY,
         "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+    }
+    if prefer:
+        headers["Prefer"] = prefer
+    return headers
+
+
+def _supabase_service_headers(*, prefer: str | None = None) -> dict[str, str]:
+    """Return server-only headers for trusted analysis-run persistence."""
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="Trusted analysis persistence is not configured on the API.",
+        )
+    headers = {
+        "apikey": SUPABASE_SERVICE_ROLE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
         "Content-Type": "application/json",
     }
     if prefer:
@@ -2160,7 +2178,7 @@ async def run_dataset_qc(
             )
             insert_run = await client.post(
                 f"{SUPABASE_URL}/rest/v1/analysis_runs",
-                headers=headers,
+                headers=_supabase_service_headers(prefer="return=representation"),
                 json={
                     "id": run_id,
                     "owner_id": user_id,
@@ -2181,7 +2199,7 @@ async def run_dataset_qc(
             await client.patch(
                 f"{SUPABASE_URL}/rest/v1/analysis_runs",
                 params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
-                headers=_supabase_user_headers(token),
+                headers=_supabase_service_headers(),
                 json={"status": "running", "started_at": started_at.isoformat()},
             )
 
@@ -2258,7 +2276,7 @@ async def run_dataset_qc(
                 )
                 artifact_response = await client.post(
                     f"{SUPABASE_URL}/rest/v1/dataset_artifacts",
-                    headers=headers,
+                    headers=_supabase_service_headers(prefer="return=representation"),
                     json={
                         "owner_id": user_id,
                         "dataset_id": dataset_id,
@@ -2281,7 +2299,7 @@ async def run_dataset_qc(
             update = await client.patch(
                 f"{SUPABASE_URL}/rest/v1/analysis_runs",
                 params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
-                headers=_supabase_user_headers(token),
+                headers=_supabase_service_headers(),
                 json={
                     "status": "succeeded",
                     "result_summary": {
@@ -2309,7 +2327,7 @@ async def run_dataset_qc(
                     await failure_client.patch(
                         f"{SUPABASE_URL}/rest/v1/analysis_runs",
                         params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
-                        headers=_supabase_user_headers(token),
+                        headers=_supabase_service_headers(),
                         json={
                             "status": "failed",
                             "error_code": "MATRIX_VALIDATION_FAILED",
