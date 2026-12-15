@@ -25,7 +25,7 @@ SOURCES_PATH = (
 
 @pytest.fixture(scope="module")
 def real_dataset():
-    with DATASET_PATH.open("r", encoding="utf-8") as file:
+    with DATASET_PATH.open("r", encoding="utf-8-sig") as file:
         return json.load(file)
 
 
