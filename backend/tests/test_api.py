@@ -285,3 +285,33 @@ def test_dataset_analysis_history_rejects_invalid_dataset_uuid():
     )
 
     assert response.status_code == 422
+
+
+def test_qc_persistence_response_accepts_no_content_success():
+    response = httpx.Response(
+        204,
+        request=httpx.Request("PATCH", "https://example.test/rest/v1/analysis_runs"),
+    )
+
+    assert main._qc_persistence_succeeded(
+        response,
+        operation="mark_running",
+        run_id="run-123",
+    ) is True
+
+
+def test_qc_persistence_response_rejects_forbidden_write(caplog):
+    response = httpx.Response(
+        403,
+        text="permission denied",
+        request=httpx.Request("PATCH", "https://example.test/rest/v1/analysis_runs"),
+    )
+
+    assert main._qc_persistence_succeeded(
+        response,
+        operation="mark_failed_http",
+        run_id="run-456",
+    ) is False
+    assert "mark_failed_http" in caplog.text
+    assert "HTTP 403" in caplog.text
+    assert "permission denied" not in caplog.text
