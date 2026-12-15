@@ -30,6 +30,25 @@ type GeoFile = {
   file_type: string
 }
 
+type DatasetVersionRecord = {
+  id: string
+  version: number
+  file_format: string
+  size_bytes: number
+  sha256: string
+  created_at: string
+}
+
+type DatasetQCReport = {
+  analysis_run_id: string
+  dataset_id: string
+  dataset_version_id: string
+  accession: string
+  version: number
+  qc: Record<string, unknown>
+  artifact?: { id: string | null; artifact_type: string; file_format: string; size_bytes: number; sha256: string }
+}
+
 type DatasetRecord = {
   id: string
   source: string
@@ -39,6 +58,7 @@ type DatasetRecord = {
   license?: string | null
   lifecycle: string
   metadata?: Record<string, unknown>
+  dataset_versions?: DatasetVersionRecord[]
   created_at: string
 }
 
@@ -60,6 +80,8 @@ function DatasetLibrary() {
   const [loadingDatasets, setLoadingDatasets] = useState(true)
   const [ingesting, setIngesting] = useState(false)
   const [downloadingId, setDownloadingId] = useState('')
+  const [qcRunningId, setQcRunningId] = useState('')
+  const [lastQCReport, setLastQCReport] = useState<DatasetQCReport | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [lastPreview, setLastPreview] = useState<Record<string, unknown> | null>(null)
@@ -158,6 +180,43 @@ function DatasetLibrary() {
       setError(err instanceof Error ? err.message : 'GEO ingestion failed.')
     } finally {
       setIngesting(false)
+    }
+  }
+
+  async function runDatasetQC(dataset: DatasetRecord) {
+    const latestVersion = [...(dataset.dataset_versions ?? [])].sort(
+      (a, b) => b.version - a.version,
+    )[0]
+    if (!latestVersion) {
+      setError('This dataset has no registered file version to analyse.')
+      return
+    }
+
+    setQcRunningId(dataset.id)
+    setError('')
+    setNotice('')
+    try {
+      const response = await authenticatedApiFetch(
+        `${API_URL}/api/datasets/${encodeURIComponent(dataset.id)}/qc`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dataset_version_id: latestVersion.id }),
+        },
+      )
+      const payload = await response.json()
+      if (!response.ok) {
+        throw new Error(payload.error || payload.detail || 'Dataset QC failed.')
+      }
+      setLastQCReport(payload as DatasetQCReport)
+      const qc = payload.qc as Record<string, unknown>
+      setNotice(
+        `QC completed for ${dataset.accession} v${latestVersion.version}: ${String(qc.feature_count)} features, ${String(qc.sample_count)} samples.`,
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Dataset QC failed.')
+    } finally {
+      setQcRunningId('')
     }
   }
 
@@ -347,15 +406,27 @@ function DatasetLibrary() {
                         <p className="truncate text-xs font-semibold text-[#314736]">{dataset.title}</p>
                         <p className="mt-1 text-[10px] text-[#89968a]">{dataset.accession} · {dataset.lifecycle}</p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void downloadDataset(dataset)}
-                        disabled={downloadingId === dataset.id}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#dce5d8] text-[#52745a] hover:bg-[#edf4e9] disabled:opacity-50"
-                        aria-label={`Download ${dataset.accession}`}
-                      >
-                        {downloadingId === dataset.id ? <Loader2 size={14} className="animate-spin" /> : <ArrowDownToLine size={14} />}
-                      </button>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {dataset.source === 'ncbi_geo' && dataset.lifecycle === 'available' && (
+                          <button
+                            type="button"
+                            onClick={() => void runDatasetQC(dataset)}
+                            disabled={qcRunningId === dataset.id || !(dataset.dataset_versions?.length)}
+                            className="rounded-full border border-[#cbd8c8] px-3 py-2 text-[10px] font-semibold text-[#36523c] hover:bg-[#eef4e9] disabled:opacity-50"
+                          >
+                            {qcRunningId === dataset.id ? 'Running QC…' : 'Run QC'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void downloadDataset(dataset)}
+                          disabled={downloadingId === dataset.id}
+                          className="flex h-9 w-9 items-center justify-center rounded-full border border-[#dce5d8] text-[#52745a] hover:bg-[#edf4e9] disabled:opacity-50"
+                          aria-label={`Download ${dataset.accession}`}
+                        >
+                          {downloadingId === dataset.id ? <Loader2 size={14} className="animate-spin" /> : <ArrowDownToLine size={14} />}
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -367,6 +438,36 @@ function DatasetLibrary() {
             </div>
           </div>
         </div>
+
+        {lastQCReport && (
+          <div className="mt-5 rounded-2xl border border-[#dce5d8] bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-[#314736]">Latest dataset QC report</p>
+                <p className="mt-1 text-[10px] text-[#89968a]">
+                  {lastQCReport.accession} · registered version {lastQCReport.version} · run {lastQCReport.analysis_run_id.slice(0, 8)}
+                </p>
+              </div>
+              <span className="rounded-full bg-[#edf4e9] px-3 py-1 text-[10px] font-semibold text-[#456a4b]">Succeeded</span>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-4">
+              {[
+                ['Features', lastQCReport.qc.feature_count],
+                ['Samples', lastQCReport.qc.sample_count],
+                ['Missing cells', lastQCReport.qc.missing_cells],
+                ['Numeric fraction', lastQCReport.qc.numeric_fraction],
+              ].map(([label, value]) => (
+                <div key={String(label)} className="rounded-xl bg-[#f7f9f5] p-3">
+                  <p className="text-[10px] text-[#829087]">{String(label)}</p>
+                  <p className="mt-1 text-sm font-semibold text-[#314736]">{String(value ?? 'n/a')}</p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-[10px] leading-5 text-[#89968a]">
+              {String(lastQCReport.qc.interpretation_warning ?? '')}
+            </p>
+          </div>
+        )}
 
         {lastPreview && (
           <div className="mt-5 overflow-hidden rounded-2xl border border-[#dce5d8] bg-white">

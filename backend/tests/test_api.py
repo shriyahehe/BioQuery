@@ -253,3 +253,35 @@ def test_geo_processed_file_discovery_rejects_invalid_accession():
     response = client.get("/api/biological/geo/not-a-geo-id/files")
 
     assert response.status_code == 400
+
+
+
+def test_dataset_qc_rejects_invalid_dataset_uuid_before_database_access():
+    response = client.post(
+        "/api/datasets/not-a-dataset-id/qc",
+        json={"dataset_version_id": "not-a-version-id"},
+        headers={"Authorization": "Bearer test-token"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_dataset_qc_requires_version_uuid_shape():
+    response = client.post(
+        "/api/datasets/11111111-1111-4111-8111-111111111111/qc",
+        json={
+            "dataset_version_id": "short",
+        },
+        headers={"Authorization": "Bearer test-token"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_dataset_analysis_history_rejects_invalid_dataset_uuid():
+    response = client.get(
+        "/api/datasets/not-a-dataset-id/analysis-runs",
+        headers={"Authorization": "Bearer test-token"},
+    )
+
+    assert response.status_code == 422
