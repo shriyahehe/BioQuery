@@ -2368,6 +2368,8 @@ async def list_dataset_analysis_runs(
     user: dict[str, Any] = Depends(require_authenticated_user),
 ) -> dict[str, Any]:
     """List persisted analysis runs for one dataset owned by the caller."""
+    from uuid import UUID
+
     token = _bearer_token(request)
     user_id = str(user.get("id") or "")
     try:
