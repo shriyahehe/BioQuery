@@ -130,11 +130,21 @@
                       "source_id":  "REAL-SOURCE-007",
                       "claim":  "The structured education program improved HbA1c in participants with type 2 diabetes at the 12-month follow-up.",
                       "passages":  [
-                                       {
-                                           "passage_id":  "REAL-008-P1",
-                                           "section":  "Results",
-                                           "text":  "As opposed to the control group, the primary outcomes of HbA1c in the intervention group were improved obviously in the 12th month during the 12-month follow-up (âˆ’1.13%, P \u003c 0.001)."
-                                       }
+                                           {
+                                               "passage_id": "REAL-008-P1",
+                                               "section": "Results",
+                                               "text": "As opposed to the control group, the primary outcomes of HbA1c in the intervention group were improved obviously in the 12th month during the 12-month follow-up (−1.13%, P < 0.001)."
+                                           },
+                                           {
+                                               "passage_id": "REAL-008-P2",
+                                               "section": "Abstract - Materials and Methods",
+                                               "text": "A multicenter randomized controlled trial with 12-month follow-up conducted among 265 type 2 diabetes patients not on insulin from 4 hospitals in mainland China. The intervention group (n = 133) was administrated with SSEP, and the control group (n = 132) received the routine education."
+                                           },
+                                           {
+                                               "passage_id": "REAL-008-P3",
+                                               "section": "Abstract - Results",
+                                               "text": "As opposed to the control group, the primary outcomes of HbA1c in the intervention group were improved obviously in the 12th month during the 12-month follow-up (−1.13%, P < 0.001)."
+                                           }
                                    ],
                       "expected_status":  "supported",
                       "gold_rationale":  "The passage reports an improvement in HbA1c of 1.13 percentage points with a statistically significant result.",
