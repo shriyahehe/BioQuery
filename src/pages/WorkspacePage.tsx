@@ -16,6 +16,7 @@ function WorkspacePage() {
   const [userName, setUserName] = useState('Researcher')
   const [loading, setLoading] = useState(true)
   const [authRequired, setAuthRequired] = useState(false)
+  const [authCheckFailed, setAuthCheckFailed] = useState(false)
 
   useEffect(() => {
     async function loadUser() {
@@ -33,7 +34,7 @@ function WorkspacePage() {
             'Researcher',
         )
       } catch {
-        setAuthRequired(true)
+        setAuthCheckFailed(true)
       } finally {
         setLoading(false)
       }
@@ -49,6 +50,18 @@ function WorkspacePage() {
     } catch (error) {
       console.error('Sign out failed:', error)
     }
+  }
+
+  if (authCheckFailed) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f5f7f0] px-6 text-center">
+        <div className="max-w-md">
+          <h1 className="font-serif text-3xl text-[#17301c]">Workspace unavailable</h1>
+          <p className="mt-3 text-sm leading-6 text-[#617066]">We couldn’t verify your session. Check your connection and try again.</p>
+          <button type="button" onClick={() => window.location.reload()} className="mt-6 rounded-full bg-[#17301c] px-6 py-3 text-sm font-semibold text-white">Try again</button>
+        </div>
+      </main>
+    )
   }
 
   if (authRequired) {
