@@ -15,6 +15,7 @@ import ThemeToggle from '../components/ThemeToggle'
 function WorkspacePage() {
   const [userName, setUserName] = useState('Researcher')
   const [loading, setLoading] = useState(true)
+  const [authRequired, setAuthRequired] = useState(false)
 
   useEffect(() => {
     async function loadUser() {
@@ -22,7 +23,7 @@ function WorkspacePage() {
         const user = await getCurrentUser()
 
         if (!user) {
-          window.location.href = '/'
+          setAuthRequired(true)
           return
         }
 
@@ -32,7 +33,7 @@ function WorkspacePage() {
             'Researcher',
         )
       } catch {
-        window.location.href = '/'
+        setAuthRequired(true)
       } finally {
         setLoading(false)
       }
@@ -48,6 +49,11 @@ function WorkspacePage() {
     } catch (error) {
       console.error('Sign out failed:', error)
     }
+  }
+
+  if (authRequired) {
+    window.location.replace('/?auth=signin&next=%2Fworkspace')
+    return null
   }
 
   if (loading) {
