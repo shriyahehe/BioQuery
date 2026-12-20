@@ -28,6 +28,7 @@ function AuthModal({
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
+  const [hasError, setHasError] = useState(false)
   const dialogRef = useRef<HTMLDivElement>(null)
 
   const isSignup = mode === 'signup'
@@ -55,6 +56,7 @@ function AuthModal({
     event.preventDefault()
 
     setMessage('')
+    setHasError(false)
     setLoading(true)
 
     try {
@@ -90,6 +92,7 @@ function AuthModal({
         }, 400)
       }
     } catch (error) {
+      setHasError(true)
       setMessage(
         error instanceof Error
           ? error.message
@@ -242,7 +245,7 @@ function AuthModal({
             </div>
 
             {message && (
-              <div role="status" aria-live="polite" className="rounded-2xl border border-[#d6e0d1] bg-[#eef4ea] px-4 py-3 text-[13px] leading-5 text-[#49634e]">
+              <div role={hasError ? 'alert' : 'status'} aria-live={hasError ? 'assertive' : 'polite'} className={hasError ? 'rounded-2xl border border-[#e2c9c4] bg-[#fbefed] px-4 py-3 text-[13px] leading-5 text-[#8a5148]' : 'rounded-2xl border border-[#d6e0d1] bg-[#eef4ea] px-4 py-3 text-[13px] leading-5 text-[#49634e]'}>
                 {message}
               </div>
             )}
