@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -28,8 +28,26 @@ function AuthModal({
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
+  const dialogRef = useRef<HTMLDivElement>(null)
 
   const isSignup = mode === 'signup'
+
+  useEffect(() => {
+    const previousFocus = document.activeElement as HTMLElement | null
+    const dialog = dialogRef.current
+    dialog?.querySelector<HTMLElement>('input')?.focus()
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
+      if (event.key !== 'Tab' || !dialog) return
+      const items = Array.from(dialog.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled])'))
+      if (!items.length) return
+      const first = items[0], last = items[items.length - 1]
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => { document.removeEventListener('keydown', onKeyDown); previousFocus?.focus() }
+  }, [onClose])
 
   async function handleSubmit(
     event: React.FormEvent<HTMLFormElement>,
@@ -91,7 +109,7 @@ function AuthModal({
         }
       }}
     >
-      <div className="relative w-full max-w-[480px] overflow-hidden rounded-[30px] border border-[#d6e0d1] bg-[#fafbf7] shadow-[0_30px_100px_rgba(23,48,28,0.20)]">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" className="relative max-h-[calc(100dvh-2rem)] w-full max-w-[480px] overflow-y-auto rounded-[30px] border border-[#d6e0d1] bg-[#fafbf7] shadow-[0_30px_100px_rgba(23,48,28,0.20)]">
         <button
           type="button"
           onClick={onClose}
@@ -118,7 +136,7 @@ function AuthModal({
               : 'Research workspace'}
           </p>
 
-          <h2 className="max-w-[360px] font-serif text-[42px] leading-[0.94] tracking-[-0.045em] text-[#17301c]">
+          <h2 id="auth-modal-title" className="max-w-[360px] font-serif text-[42px] leading-[0.94] tracking-[-0.045em] text-[#17301c]">
             {isSignup
               ? 'Start your discovery.'
               : 'Welcome back.'}
@@ -197,6 +215,7 @@ function AuthModal({
                   placeholder="••••••••"
                   required
                   minLength={6}
+                aria-describedby={isSignup ? 'password-requirement' : undefined}
                   className="w-full rounded-2xl border border-[#d6e0d1] bg-white px-4 py-3.5 pr-12 text-[14px] text-[#17301c] outline-none transition placeholder:text-[#9aa79d] focus:border-[#6f9276] focus:ring-2 focus:ring-[#dfe9db]"
                 />
 
@@ -219,10 +238,11 @@ function AuthModal({
                   )}
                 </button>
               </div>
+              {isSignup && <p id="password-requirement" className="mt-2 text-[11px] text-[#617066]">Use at least 6 characters.</p>}
             </div>
 
             {message && (
-              <div className="rounded-2xl border border-[#d6e0d1] bg-[#eef4ea] px-4 py-3 text-[13px] leading-5 text-[#49634e]">
+              <div role="status" aria-live="polite" className="rounded-2xl border border-[#d6e0d1] bg-[#eef4ea] px-4 py-3 text-[13px] leading-5 text-[#49634e]">
                 {message}
               </div>
             )}
