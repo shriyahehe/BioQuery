@@ -178,3 +178,10 @@
 :root[data-theme="dark"] .bq-paper-abstract {
   color: #e0e9df !important;
 }
+
+
+/* Footer contact and legal text remain legible across themes. */
+.bq-footer-contact{color:var(--bq-primary);text-decoration-thickness:1px;text-underline-offset:4px}
+.bq-footer-contact:hover{color:var(--bq-neutral-900);text-decoration-thickness:2px}
+.bq-footer-bottom{font-size:12px}
+.bq-footer a:focus-visible{outline:3px solid var(--bq-focus);outline-offset:4px;border-radius:4px}
