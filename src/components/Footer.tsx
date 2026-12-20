@@ -16,11 +16,11 @@ function Footer() {
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-3 text-[13px]">
             <a href="#workflow" className="bq-nav-link">How it works</a>
-            <a href="mailto:shriyasharma.ina@gmail.com" className="bq-nav-link inline-flex items-center gap-1">shriyasharma.ina@gmail.com <ArrowUpRight size={13} /></a>
+            <a href="mailto:shriya.bioquery@gmail.com" className="bq-footer-contact inline-flex items-center gap-1 font-semibold underline decoration-current underline-offset-4">shriya.bioquery@gmail.com <ArrowUpRight size={13} /></a>
             <a href="/workspace" className="bq-nav-link">Workspace</a>
           </div>
         </div>
-        <div className="bq-footer-bottom mt-8 flex flex-col gap-2 border-t pt-5 text-[11px] sm:flex-row sm:items-center sm:justify-between">
+        <div className="bq-footer-bottom mt-8 flex flex-col gap-2 border-t pt-5 text-[12px] sm:flex-row sm:items-center sm:justify-between">
           <span>© {new Date().getFullYear()} BioQuery</span>
           <span>Built for careful scientific exploration</span>
         </div>
