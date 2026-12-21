@@ -165,16 +165,31 @@ def test_full_text_rejects_non_numeric_pmid_without_network_call(monkeypatch):
     assert response.status_code == 400
 
 
-def test_full_text_rejects_linksets_without_pmc_records(monkeypatch):
+def test_full_text_ignores_citing_article_link_set(monkeypatch):
     async def fake_pubmed_get(endpoint, params, attempts=3):
-        return json_response({"linksets": [{"linksetdbs": [{"dbto": "pubmed", "links": ["123"]}]}]})
+        assert params["linkname"] == "pubmed_pmc"
+        return json_response({"linksets": [{"linksetdbs": [
+            {"linkname": "pubmed_pmc_refs", "dbto": "pmc", "links": ["999"]}
+        ]}]})
 
     monkeypatch.setattr(main, "pubmed_get", fake_pubmed_get)
-
     response = client.get("/api/pubmed/full-text/123")
-
     assert response.status_code == 404
-    assert "no linked pmc" in response.json()["error"].lower()
+
+
+def test_full_text_rejects_pmc_article_with_mismatched_pmid(monkeypatch):
+    async def fake_pubmed_get(endpoint, params, attempts=3):
+        if endpoint == "elink.fcgi":
+            return json_response({"linksets": [{"linksetdbs": [
+                {"linkname": "pubmed_pmc_refs", "dbto": "pmc", "links": ["999"]},
+                {"linkname": "pubmed_pmc", "dbto": "pmc", "links": ["12345"]}
+            ]}]})
+        return text_response('<article><front><article-meta><article-id pub-id-type="pmid">456</article-id></article-meta></front><body><p>Wrong.</p></body></article>')
+
+    monkeypatch.setattr(main, "pubmed_get", fake_pubmed_get)
+    response = client.get("/api/pubmed/full-text/123")
+    assert response.status_code == 502
+    assert "cannot be verified" in response.json()["error"].lower()
 
 
 @pytest.fixture

@@ -59,70 +59,7 @@ type ResearchPlan = {
 
 function cleanAnalysisText(text: string) {
   return text
-    // Remove LaTeX inline math markers
-    .replace(/\$\$/g, '')
-    .replace(/\$/g, '')
-
-    // Convert \text{something} → something
-    .replace(/\\text\{([^{}]*)\}/g, '$1')
-
-    // Convert common LaTeX formatting
-    .replace(/\\mathrm\{([^{}]*)\}/g, '$1')
-    .replace(/\\mathbf\{([^{}]*)\}/g, '$1')
-    .replace(/\\mathit\{([^{}]*)\}/g, '$1')
-    .replace(/\\emph\{([^{}]*)\}/g, '$1')
-
-    // Percent signs
-    .replace(/\\%/g, '%')
-
-    // Common LaTeX symbols
-    .replace(/\\times/g, '×')
-    .replace(/\\pm/g, '±')
-    .replace(/\\geq/g, '≥')
-    .replace(/\\leq/g, '≤')
-    .replace(/\\neq/g, '≠')
-    .replace(/\\approx/g, '≈')
-    .replace(/\\rightarrow/g, '→')
-    .replace(/\\to/g, '→')
-    .replace(/\\alpha/g, 'α')
-    .replace(/\\beta/g, 'β')
-    .replace(/\\gamma/g, 'γ')
-    .replace(/\\delta/g, 'δ')
-    .replace(/\\mu/g, 'μ')
-    .replace(/\\sigma/g, 'σ')
-
-    // Escaped punctuation
-    .replace(/\\–/g, '–')
-    .replace(/\\—/g, '—')
-    .replace(/\\-/g, '-')
-    .replace(/\\_/g, '_')
-    .replace(/\\\./g, '.')
-    .replace(/\\,/g, ',')
-    .replace(/\\;/g, ';')
-    .replace(/\\:/g, ':')
-    .replace(/\\\(/g, '(')
-    .replace(/\\\)/g, ')')
-    .replace(/\\\[/g, '[')
-    .replace(/\\\]/g, ']')
-
-    // Remove remaining simple LaTeX braces
-    .replace(/\{([^{}]*)\}/g, '$1')
-
-    // Remove Markdown headings and emphasis produced by Gemini
-    .replace(/^\s*#{1,6}\s*/gm, '')
-    .replace(/\*\*(.*?)\*\*/g, '$1')
-    .replace(/__(.*?)__/g, '$1')
-    .replace(/\*(.*?)\*/g, '$1')
-
-    // Normalize Markdown bullets
-    .replace(/^\s*\*\s+/gm, '• ')
-    .replace(/^\s*-\s+/gm, '• ')
-
-    // Clean excessive spaces
-    .replace(/[ \t]+/g, ' ')
-    .trim()
 }
-
 function parseAnalysis(text: string): AnalysisSection[] {
   const cleanedText = cleanAnalysisText(text)
 

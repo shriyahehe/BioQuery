@@ -40,7 +40,7 @@ def inspect_geo_series_matrix(
         raise ValueError("preview_columns must be between 2 and 20")
 
     path = Path(file_path)
-    metadata: dict[str, list[str]] = {}
+    metadata: dict[str, list[list[str]]] = {}
     header: list[str] | None = None
     table_started = False
     table_ended = False
@@ -66,7 +66,7 @@ def inspect_geo_series_matrix(
                     if line.startswith("!"):
                         fields = next(csv.reader([line], delimiter="\t"))
                         if fields:
-                            metadata[fields[0]] = fields[1:]
+                            metadata.setdefault(fields[0], []).append(fields[1:])
                         continue
                     if not line.strip():
                         continue
@@ -124,25 +124,26 @@ def inspect_geo_series_matrix(
             "At least 95% of non-missing expression cells must be numeric for this preview validator."
         )
 
-    sample_accessions = metadata.get("!Sample_geo_accession", [])
-    sample_titles = metadata.get("!Sample_title", [])
-    sample_sources = metadata.get("!Sample_source_name_ch1", [])
-    sample_characteristics = {
-        key: values
-        for key, values in metadata.items()
+    sample_accessions = metadata.get("!Sample_geo_accession", [[]])[0]
+    sample_titles = metadata.get("!Sample_title", [[]])[0]
+    sample_sources = metadata.get("!Sample_source_name_ch1", [[]])[0]
+    sample_characteristics = [
+        values
+        for key, rows in metadata.items()
         if key.startswith("!Sample_characteristics_")
-    }
+        for values in rows
+    ]
     sample_metadata_preview = []
     for index, sample_id in enumerate(sample_accessions[:MAX_PREVIEW_COLUMNS]):
         sample_metadata_preview.append({
             "sample_accession": sample_id,
             "title": sample_titles[index] if index < len(sample_titles) else None,
             "source_name": sample_sources[index] if index < len(sample_sources) else None,
-            "characteristics": {
-                key: values[index]
-                for key, values in sample_characteristics.items()
-                if index < len(values)
-            },
+            "characteristics": [
+                row[index]
+                for row in sample_characteristics
+                if index < len(row) and row[index].strip()
+            ],
         })
 
     return {

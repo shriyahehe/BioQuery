@@ -29,6 +29,20 @@ def parse_pmc_xml(xml_text: str, pmcid: str, pmid: str | None = None) -> dict[st
     except ET.ParseError as exc:
         raise HTTPException(status_code=502, detail="PMC returned an unreadable full-text record.") from exc
 
+    if pmid is not None:
+        article_pmids = {
+            (node.text or "").strip()
+            for node in root.iter()
+            if node.tag.rsplit("}", 1)[-1] == "article-id"
+            and node.attrib.get("pub-id-type", "").lower() == "pmid"
+            and (node.text or "").strip()
+        }
+        if pmid not in article_pmids:
+            raise HTTPException(
+                status_code=502,
+                detail="PMC returned an article that cannot be verified against the requested PMID.",
+            )
+
     def text_at(path: str) -> str | None:
         node = root.find(path)
         value = _clean_text("".join(node.itertext())) if node is not None else ""

@@ -22,6 +22,7 @@ def response(*, json_data=None, text=""):
 
 def test_pmc_xml_extracts_section_and_paragraph_locators():
     xml = """<article><front><article-meta>
+      <article-id pub-id-type="pmid">98765</article-id>
       <title-group><article-title>Example study</article-title></title-group>
       <pub-date><year>2024</year></pub-date>
       <abstract><p>Study abstract.</p></abstract>
@@ -99,10 +100,11 @@ def test_pmc_full_text_endpoint_resolves_pmid_and_fetches_xml(monkeypatch):
         calls.append((endpoint, params))
         if endpoint == "elink.fcgi":
             return response(json_data={"linksets": [{
-                "linksetdbs": [{"dbto": "pmc", "links": ["12345"]}]
+                "linksetdbs": [{"linkname": "pubmed_pmc", "dbto": "pmc", "links": ["12345"]}]
             }]})
-        return response(text="""<article><body><sec><title>Results</title>
-            <p>Evidence passage.</p></sec></body></article>""")
+        return response(text="""<article><front><article-meta>
+            <article-id pub-id-type="pmid">98765</article-id></article-meta></front>
+            <body><sec><title>Results</title><p>Evidence passage.</p></sec></body></article>""")
 
     monkeypatch.setattr(main, "pubmed_get", fake_pubmed_get)
     result = client.get("/api/pubmed/full-text/98765")

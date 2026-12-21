@@ -1151,6 +1151,7 @@ async def get_pubmed_full_text(pmid: str) -> dict[str, Any]:
     links_response = await pubmed_get("elink.fcgi", {
         "dbfrom": "pubmed",
         "db": "pmc",
+        "linkname": "pubmed_pmc",
         "id": pmid,
         "retmode": "json",
     })
@@ -1158,7 +1159,7 @@ async def get_pubmed_full_text(pmid: str) -> dict[str, Any]:
     pmc_ids: list[str] = []
     for linkset in linksets:
         for link_group in linkset.get("linksetdbs", []):
-            if link_group.get("dbto") == "pmc":
+            if link_group.get("dbto") == "pmc" and link_group.get("linkname") == "pubmed_pmc":
                 pmc_ids.extend(
                     str(item) for item in link_group.get("links", [])
                     if str(item).isdigit()
