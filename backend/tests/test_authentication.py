@@ -1,3 +1,6 @@
+from collections import deque
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -36,6 +39,10 @@ client = TestClient(main.app)
                 ],
             },
         ),
+        (
+            "/api/protein/analyze",
+            {"accession": "P04637", "ph": 7.0},
+        ),
     ],
 )
 def test_ai_endpoints_reject_requests_without_bearer_token(path, payload):
@@ -44,3 +51,26 @@ def test_ai_endpoints_reject_requests_without_bearer_token(path, payload):
     assert response.status_code == 401
     assert response.json()["error"] == "Sign in to use BioQuery AI features."
     assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_protein_analysis_enforces_authenticated_per_user_request_budget():
+    user_id = "rate-limit-regression-user"
+    main.ai_request_times[user_id] = deque(
+        [time.monotonic()] * main.AI_RATE_LIMIT_REQUESTS
+    )
+    main.app.dependency_overrides[main.require_authenticated_user] = (
+        lambda: {"id": user_id}
+    )
+
+    try:
+        response = client.post(
+            "/api/protein/analyze",
+            json={"accession": "P04637", "ph": 7.0},
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.require_authenticated_user, None)
+        main.ai_request_times.pop(user_id, None)
+
+    assert response.status_code == 429
+    assert response.headers["retry-after"]
+    assert response.json()["error"].startswith("AI request limit reached.")
