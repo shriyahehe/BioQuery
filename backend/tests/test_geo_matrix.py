@@ -12,6 +12,8 @@ def test_inspect_geo_matrix_returns_bounded_preview_and_quality_metrics(tmp_path
         "!Sample_geo_accession\tGSM1\tGSM2\n"
         "!Sample_title\tControl sample\tTreated sample\n"
         "!Sample_characteristics_ch1\tcondition: control\tcondition: treated\n"
+        "!Sample_characteristics_ch1\ttissue: blood\ttissue: brain\n"
+        "!Sample_characteristics_ch1\tage: 50\tage: 61\n"
         "!series_matrix_table_begin\n"
         "ID_REF\tGSM1\tGSM2\n"
         "GENE1\t1.2\t2.4\n"
@@ -30,7 +32,13 @@ def test_inspect_geo_matrix_returns_bounded_preview_and_quality_metrics(tmp_path
     assert result["missing_cells"] == 1
     assert "!Sample_geo_accession" in result["metadata_fields"]
     assert result["sample_metadata_preview"][0]["sample_accession"] == "GSM1"
-    assert result["sample_metadata_preview"][1]["characteristics"]["!Sample_characteristics_ch1"] == "condition: treated"
+    assert result["sample_metadata_preview"][0]["characteristics"] == [
+        "condition: control", "tissue: blood", "age: 50"
+    ]
+    assert result["sample_metadata_preview"][1]["characteristics"] == [
+        "condition: treated", "tissue: brain", "age: 61"
+    ]
+    assert len(result["metadata"]["!Sample_characteristics_ch1"]) == 3
     assert result["preview_rows"][0] == ["GENE1", "1.2", "2.4"]
     assert "not assumed to be raw counts" in result["interpretation_warning"]
 
