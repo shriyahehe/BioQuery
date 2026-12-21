@@ -352,7 +352,8 @@ def test_evidence_analysis_rejects_source_text_over_limit():
         },
     )
 
-    assert result.status_code == 413
+    # Pydantic rejects the oversized passage before endpoint execution.
+    assert result.status_code == 422
 
 
 def test_evidence_analysis_accepts_more_than_80_passages(monkeypatch):

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from pydantic import ValidationError
 from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 
@@ -401,3 +402,40 @@ def test_qc_persistence_response_rejects_forbidden_write(caplog):
     assert "mark_failed_http" in caplog.text
     assert "HTTP 403" in caplog.text
     assert "permission denied" not in caplog.text
+
+
+def test_gemini_error_does_not_expose_provider_response_body():
+    response = httpx.Response(
+        400,
+        json={"error": {"message": "sensitive provider detail including account metadata"}},
+        request=httpx.Request("POST", "https://generativelanguage.googleapis.com/test"),
+    )
+
+    error = main.gemini_error(response, "AI analysis is temporarily unavailable.")
+
+    assert error.status_code == 400
+    assert error.detail == "AI analysis is temporarily unavailable."
+    assert "sensitive provider detail" not in error.detail
+
+
+def test_evidence_passage_input_is_bounded_before_analysis():
+    with pytest.raises(ValidationError):
+        main.EvidenceAnalysisRequest(
+            title="Test",
+            source_type="test",
+            passages=[
+                {"passage_id": "p1", "text": "x" * 150001}
+            ],
+        )
+
+
+def test_evidence_passage_count_is_bounded_before_analysis():
+    with pytest.raises(ValidationError):
+        main.EvidenceAnalysisRequest(
+            title="Test",
+            source_type="test",
+            passages=[
+                {"passage_id": f"p{i}", "text": "evidence"}
+                for i in range(101)
+            ],
+        )
