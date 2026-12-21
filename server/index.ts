@@ -1,16 +1,57 @@
 import express from 'express'
 import cors from 'cors'
 import dotenv from 'dotenv'
+import { createSupabaseAuthMiddleware, createUserRateLimiter } from './security'
 
 dotenv.config()
 
 const app = express()
 const PORT = Number(process.env.PORT) || 5000
+const FRONTEND_ORIGINS = (process.env.FRONTEND_ORIGINS || 'https://bio-query-nine.vercel.app')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean)
 
-app.use(cors())
-app.use(express.json())
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || FRONTEND_ORIGINS.includes(origin)) {
+      callback(null, true)
+      return
+    }
+    callback(new Error('Origin is not allowed by CORS'))
+  },
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+}))
+app.use(express.json({ limit: '1mb' }))
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY
+const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').replace(/\\/+$/, '')
+const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY
+  || process.env.SUPABASE_ANON_KEY
+  || process.env.VITE_SUPABASE_PUBLISHABLE_KEY
+const requireAuthenticatedUser = createSupabaseAuthMiddleware({
+  supabaseUrl: SUPABASE_URL,
+  publishableKey: SUPABASE_PUBLISHABLE_KEY || '',
+})
+const limitAiRequests = createUserRateLimiter({ maxRequests: 8, windowMs: 60_000, maxUsers: 10_000 })
+
+function isText(value: unknown, maxLength: number, required = false): value is string {
+  return typeof value === 'string'
+    && value.length <= maxLength
+    && (!required || value.trim().length > 0)
+}
+
+function isValidPaperInput(body: any): boolean {
+  return Boolean(body)
+    && isText(body.title, 1000, true)
+    && isText(body.abstract, 50_000, true)
+    && (body.authors == null || isText(body.authors, 5000))
+    && (body.journal == null || isText(body.journal, 1000))
+    && (body.publication_year == null || isText(body.publication_year, 20))
+}
+
+app.use('/api/ai', requireAuthenticatedUser, limitAiRequests)
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash'
 const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.6-flash'
@@ -391,13 +432,10 @@ app.post(
         journal,
         publication_year,
         abstract,
-      } = req.body
+      } = req.body || {}
 
-      if (!title || !abstract) {
-        return res.status(400).json({
-          error:
-            'Paper title and abstract are required.',
-        })
+      if (!isValidPaperInput(req.body)) {
+        return res.status(400).json({ error: 'Paper details are missing or invalid.' })
       }
 
       const prompt = `
@@ -469,13 +507,8 @@ Do not use LaTeX formatting.
           data,
         )
 
-        return res.status(
-          response.status,
-        ).json({
-          error:
-            data?.error?.message ||
-            'Gemini analysis failed.',
-        })
+        console.error('Gemini analysis failed with HTTP %s.', response.status)
+        return res.status(502).json({ error: 'AI analysis is temporarily unavailable.' })
       }
 
       const analysis =
@@ -504,12 +537,7 @@ Do not use LaTeX formatting.
         error,
       )
 
-      return res.status(500).json({
-        error:
-          error instanceof Error
-            ? error.message
-            : 'AI analysis failed.',
-      })
+      return res.status(500).json({ error: 'AI analysis failed. Please try again.' })
     }
   },
 )
@@ -536,13 +564,10 @@ app.post(
         publication_year,
         abstract,
         direction,
-      } = req.body
+      } = req.body || {}
 
-      if (!title || !abstract || !direction) {
-        return res.status(400).json({
-          error:
-            'Paper title, abstract, and research direction are required.',
-        })
+      if (!isValidPaperInput(req.body) || !isText(direction, 5000, true)) {
+        return res.status(400).json({ error: 'Paper details and research direction are missing or invalid.' })
       }
 
       const prompt = `
@@ -647,13 +672,8 @@ Keep proposed methods realistic and directly connected to the paper and selected
           data,
         )
 
-        return res.status(
-          response.status,
-        ).json({
-          error:
-            data?.error?.message ||
-            'Research plan generation failed.',
-        })
+        console.error('Gemini research plan failed with HTTP %s.', response.status)
+        return res.status(502).json({ error: 'Research plan generation is temporarily unavailable.' })
       }
 
       const rawText =
@@ -679,10 +699,7 @@ Keep proposed methods realistic and directly connected to the paper and selected
         researchPlan =
           JSON.parse(rawText)
       } catch {
-        console.error(
-          'Invalid JSON from Gemini:',
-          rawText,
-        )
+        console.error('Gemini returned invalid research-plan JSON.')
 
         return res.status(500).json({
           error:
@@ -699,12 +716,7 @@ Keep proposed methods realistic and directly connected to the paper and selected
         error,
       )
 
-      return res.status(500).json({
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Research plan generation failed.',
-      })
+      return res.status(500).json({ error: 'Research plan generation failed. Please try again.' })
     }
   },
 )
