@@ -430,7 +430,7 @@ def test_evidence_passage_input_is_bounded_before_analysis():
 
 
 def test_evidence_passage_count_is_bounded_before_analysis():
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         main.EvidenceAnalysisRequest(
             title="Test",
             source_type="test",
