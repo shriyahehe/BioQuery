@@ -57,7 +57,7 @@ def inspect_geo_series_matrix(
 
     try:
         with _open_text(path) as handle:
-            for raw_line in handle:
+            for raw_line in iter(lambda: handle.readline(MAX_LINE_CHARS + 1), ""):
                 decompressed_chars += len(raw_line)
                 if decompressed_chars > MAX_DECOMPRESSED_CHARS:
                     raise MatrixValidationError("Decompressed matrix exceeds the 500 MB processing limit.")
