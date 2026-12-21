@@ -1991,6 +1991,7 @@ RESEARCH_PLAN_SCHEMA = {
 async def analyze_protein(
     request: ProteinSequenceRequest,
     _authenticated_user: dict[str, Any] = Depends(require_authenticated_user),
+    _rate_limit: None = Depends(limit_ai_requests),
 ) -> dict[str, Any]:
     """Run a validated UniProt protein analysis and return its provenance."""
     try:
