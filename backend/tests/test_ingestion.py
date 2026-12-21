@@ -100,7 +100,7 @@ def test_pmc_full_text_endpoint_resolves_pmid_and_fetches_xml(monkeypatch):
         calls.append((endpoint, params))
         if endpoint == "elink.fcgi":
             return response(json_data={"linksets": [{
-                "linksetdbs": [{"dbto": "pmc", "links": ["12345"]}]
+                "linksetdbs": [{"linkname": "pubmed_pmc", "dbto": "pmc", "links": ["12345"]}]
             }]})
         return response(text="""<article><front><article-meta>
             <article-id pub-id-type="pmid">98765</article-id></article-meta></front>
