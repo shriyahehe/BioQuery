@@ -42,13 +42,14 @@ function isText(value: unknown, maxLength: number, required = false): value is s
     && (!required || value.trim().length > 0)
 }
 
-function isValidPaperInput(body: any): boolean {
-  return Boolean(body)
-    && isText(body.title, 1000, true)
-    && isText(body.abstract, 50_000, true)
-    && (body.authors == null || isText(body.authors, 5000))
-    && (body.journal == null || isText(body.journal, 1000))
-    && (body.publication_year == null || isText(body.publication_year, 20))
+function isValidPaperInput(body: unknown): boolean {
+  if (!body || typeof body !== 'object') return false
+  const paper = body as Record<string, unknown>
+  return isText(paper.title, 1000, true)
+    && isText(paper.abstract, 50_000, true)
+    && (paper.authors == null || isText(paper.authors, 5000))
+    && (paper.journal == null || isText(paper.journal, 1000))
+    && (paper.publication_year == null || isText(paper.publication_year, 20))
 }
 
 app.use('/api/ai', requireAuthenticatedUser, limitAiRequests)
