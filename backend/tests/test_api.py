@@ -313,6 +313,9 @@ def test_dataset_qc_marks_run_failed_on_unexpected_processing_error(monkeypatch)
     monkeypatch.setattr(main, "SUPABASE_SERVICE_ROLE_KEY", "service-test-key")
 
     class FakeAsyncClient:
+        def __init__(self, **_kwargs):
+            pass
+
         async def __aenter__(self):
             return self
 
