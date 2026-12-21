@@ -261,7 +261,7 @@ class ProteinSequenceRequest(BaseModel):
 class EvidencePassage(BaseModel):
     passage_id: str = Field(min_length=1, max_length=100)
     section: str = Field(default="Source text", max_length=300)
-    text: str = Field(min_length=1, max_length=1000000)
+    text: str = Field(min_length=1, max_length=150000)
     page: int | None = Field(default=None, ge=1)
 
 
@@ -270,7 +270,7 @@ class EvidenceAnalysisRequest(BaseModel):
     source_type: str = Field(min_length=1, max_length=40)
     source_id: str | None = Field(default=None, max_length=200)
     source_url: str | None = Field(default=None, max_length=2000)
-    passages: list[EvidencePassage] = Field(min_length=1, max_length=500)
+    passages: list[EvidencePassage] = Field(min_length=1, max_length=100)
 
 
 async def pubmed_get(endpoint: str, params: dict[str, str], attempts: int = 3) -> httpx.Response:
@@ -357,13 +357,11 @@ async def gemini_with_fallback(payload: dict[str, Any]) -> httpx.Response:
 
 
 def gemini_error(response: httpx.Response, fallback_message: str) -> HTTPException:
-    try:
-        data = response.json()
-        message = data.get("error", {}).get("message", fallback_message)
-    except ValueError:
-        message = fallback_message
-    logger.error("Gemini API error (%s): %s", response.status_code, message)
-    return HTTPException(status_code=response.status_code, detail=message)
+    logger.error("Gemini API request failed with HTTP %s", response.status_code)
+    status_code = response.status_code
+    if status_code < 400 or status_code >= 500:
+        status_code = 502
+    return HTTPException(status_code=status_code, detail=fallback_message)
 
 
 def extract_gemini_text(data: dict[str, Any]) -> str:
@@ -1185,6 +1183,7 @@ async def get_pubmed_full_text(pmid: str) -> dict[str, Any]:
 async def upload_paper_pdf(
     file: UploadFile = File(...),
     _authenticated_user: dict[str, Any] = Depends(require_authenticated_user),
+    _rate_limit: None = Depends(limit_ai_requests),
 ) -> dict[str, Any]:
     """Extract text from an uploaded PDF and preserve page-level locators."""
     filename = file.filename or "uploaded-paper.pdf"
