@@ -19,6 +19,7 @@ class MatrixValidationError(ValueError):
 MAX_PREVIEW_ROWS = 10
 MAX_PREVIEW_COLUMNS = 20
 MAX_LINE_CHARS = 2_000_000
+MAX_DECOMPRESSED_CHARS = 500 * 1024 * 1024
 
 
 def _open_text(path: Path) -> TextIO:
@@ -52,10 +53,14 @@ def inspect_geo_series_matrix(
     duplicate_ids = 0
     preview: list[list[str]] = []
     seen_ids: set[str] = set()
+    decompressed_chars = 0
 
     try:
         with _open_text(path) as handle:
             for raw_line in handle:
+                decompressed_chars += len(raw_line)
+                if decompressed_chars > MAX_DECOMPRESSED_CHARS:
+                    raise MatrixValidationError("Decompressed matrix exceeds the 500 MB processing limit.")
                 if len(raw_line) > MAX_LINE_CHARS:
                     raise MatrixValidationError("A matrix row exceeds the supported line length.")
                 line = raw_line.rstrip("\r\n")
