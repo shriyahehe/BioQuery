@@ -65,3 +65,18 @@ def test_inspect_geo_matrix_rejects_one_sample_only(tmp_path):
     path.write_text("ID_REF\tS1\nGENE1\t1\n", encoding="utf-8")
     with pytest.raises(MatrixValidationError, match="at least two"):
         inspect_geo_series_matrix(path)
+
+
+
+def test_inspect_geo_matrix_rejects_gzip_expansion_over_limit(tmp_path, monkeypatch):
+    import computational_engine.geo_matrix as geo_matrix
+
+    path = tmp_path / "expanded.tsv.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write("ID_REF\\tS1\\tS2\\n")
+        handle.write("GENE1\\t1\\t2\\n" * 100)
+
+    monkeypatch.setattr(geo_matrix, "MAX_DECOMPRESSED_CHARS", 64)
+
+    with pytest.raises(MatrixValidationError, match="Decompressed matrix exceeds"):
+        inspect_geo_series_matrix(path)
