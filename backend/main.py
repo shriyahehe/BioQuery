@@ -604,7 +604,24 @@ async def upload_dataset(
     filename = Path(file.filename or "dataset.bin").name
     filename = re.sub(r"[^A-Za-z0-9._-]", "_", filename)[:128] or "dataset.bin"
     suffix = Path(filename).suffix.lower().lstrip(".") or "data"
-    content_type = file.content_type or "application/octet-stream"
+    content_types = {
+        ".csv": "text/csv",
+        ".tsv": "text/tab-separated-values",
+        ".txt": "text/plain",
+        ".gz": "application/gzip",
+        ".zip": "application/zip",
+        ".json": "application/json",
+        ".xml": "application/xml",
+        ".pdf": "application/pdf",
+        ".pdb": "chemical/x-pdb",
+        ".cif": "chemical/x-cif",
+        ".mmcif": "chemical/x-mmcif",
+        ".fa": "text/plain",
+        ".fasta": "text/plain",
+        ".faa": "text/plain",
+        ".fna": "text/plain",
+    }
+    content_type = content_types.get(Path(filename).suffix.lower(), "application/octet-stream")
     digest = hashlib.sha256()
     total_bytes = 0
     temp_path: Path | None = None
@@ -1865,7 +1882,7 @@ Rules:
     try:
         analysis = json.loads(raw_text)
     except json.JSONDecodeError as exc:
-        logger.error("Gemini returned invalid evidence-analysis JSON: %s", raw_text)
+        logger.error("Gemini returned invalid evidence-analysis JSON (response_chars=%d)", len(raw_text))
         raise HTTPException(status_code=502, detail="Gemini returned an invalid evidence analysis.") from exc
 
     
@@ -2106,7 +2123,7 @@ Keep proposed methods realistic and directly connected to the paper and selected
     try:
         research_plan = json.loads(raw_text)
     except json.JSONDecodeError as exc:
-        logger.error("Gemini returned invalid research-plan JSON: %s", raw_text)
+        logger.error("Gemini returned invalid research-plan JSON (response_chars=%d)", len(raw_text))
         raise HTTPException(status_code=502, detail="Gemini returned an invalid research plan.") from exc
 
     return {"researchPlan": research_plan}
@@ -2230,22 +2247,27 @@ async def run_dataset_qc(
                 f"{SUPABASE_URL}/storage/v1/object/authenticated/{DATASET_STORAGE_BUCKET}/"
                 + quote(object_key, safe="/")
             )
-            download = await client.get(
-                download_url,
-                headers={
-                    "apikey": SUPABASE_PUBLISHABLE_KEY,
-                    "Authorization": f"Bearer {token}",
-                },
-            )
-            if download.status_code != 200:
-                raise HTTPException(status_code=502, detail="Could not retrieve the selected private dataset version.")
-            if len(download.content) == 0 or len(download.content) > MAX_DATASET_UPLOAD_BYTES:
-                raise HTTPException(status_code=422, detail="Dataset file is empty or exceeds the 100 MB QC limit.")
-
             suffix = ".gz" if str(version.get("file_format", "")).endswith("gz") else ".tsv"
+            downloaded_bytes = 0
             with tempfile.NamedTemporaryFile(prefix="bioquery-qc-", suffix=suffix, delete=False) as handle:
                 temp_path = Path(handle.name)
-                handle.write(download.content)
+                async with client.stream(
+                    "GET",
+                    download_url,
+                    headers={
+                        "apikey": SUPABASE_PUBLISHABLE_KEY,
+                        "Authorization": f"Bearer {token}",
+                    },
+                ) as download:
+                    if download.status_code != 200:
+                        raise HTTPException(status_code=502, detail="Could not retrieve the selected private dataset version.")
+                    async for chunk in download.aiter_bytes(1024 * 1024):
+                        downloaded_bytes += len(chunk)
+                        if downloaded_bytes > MAX_DATASET_UPLOAD_BYTES:
+                            raise HTTPException(status_code=422, detail="Dataset file exceeds the 100 MB QC limit.")
+                        handle.write(chunk)
+            if downloaded_bytes == 0:
+                raise HTTPException(status_code=422, detail="Dataset file is empty.")
 
             actual_sha = sha256_file(temp_path)
             if actual_sha != version.get("sha256"):
