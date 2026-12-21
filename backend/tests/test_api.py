@@ -4,6 +4,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from pydantic import ValidationError
 from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 
@@ -418,7 +419,7 @@ def test_gemini_error_does_not_expose_provider_response_body():
 
 
 def test_evidence_passage_input_is_bounded_before_analysis():
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         main.EvidenceAnalysisRequest(
             title="Test",
             source_type="test",
