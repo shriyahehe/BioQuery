@@ -74,3 +74,29 @@ def test_protein_analysis_enforces_authenticated_per_user_request_budget():
     assert response.status_code == 429
     assert response.headers["retry-after"]
     assert response.json()["error"].startswith("AI request limit reached.")
+
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/datasets",
+        "/api/datasets/22222222-2222-4222-8222-222222222222/download-url",
+        "/api/datasets/22222222-2222-4222-8222-222222222222/analysis-runs",
+    ],
+)
+def test_dataset_read_endpoints_reject_requests_without_bearer_token(path):
+    response = client.get(path)
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_dataset_qc_rejects_requests_without_bearer_token():
+    response = client.post(
+        "/api/datasets/22222222-2222-4222-8222-222222222222/qc",
+        json={"dataset_version_id": "33333333-3333-4333-8333-333333333333"},
+    )
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
