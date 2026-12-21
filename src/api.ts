@@ -26,7 +26,9 @@ export async function authenticatedApiFetch(
 export type ApiHealthResponse = {
   status: string
   service: string
-}export async function checkApiHealth(): Promise<ApiHealthResponse> {
+}
+
+export async function checkApiHealth(): Promise<ApiHealthResponse> {
   const response = await fetch(`${API_URL}/api/health`)
 
   if (!response.ok) {
