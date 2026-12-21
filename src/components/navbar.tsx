@@ -10,8 +10,9 @@ const navLinks = [
 ]
 
 function Navbar() {
-  const [authOpen, setAuthOpen] = useState(false)
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signup')
+  const requestedSignIn = new URLSearchParams(window.location.search).get('auth') === 'signin'
+  const [authOpen, setAuthOpen] = useState(requestedSignIn)
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>(requestedSignIn ? 'signin' : 'signup')
   const [hasSession, setHasSession] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
 
