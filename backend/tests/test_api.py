@@ -300,6 +300,92 @@ def test_qc_persistence_response_accepts_no_content_success():
     ) is True
 
 
+def test_dataset_qc_marks_run_failed_on_unexpected_processing_error(monkeypatch):
+    import hashlib
+
+    dataset_id = "11111111-1111-4111-8111-111111111111"
+    version_id = "22222222-2222-4222-8222-222222222222"
+    file_bytes = b"data"
+    run_updates = []
+
+    monkeypatch.setattr(main, "SUPABASE_URL", "https://supabase.example")
+    monkeypatch.setattr(main, "SUPABASE_PUBLISHABLE_KEY", "publishable-test-key")
+    monkeypatch.setattr(main, "SUPABASE_SERVICE_ROLE_KEY", "service-test-key")
+
+    class FakeAsyncClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def get(self, url, **_kwargs):
+            request = httpx.Request("GET", url)
+            if url.endswith("/rest/v1/datasets"):
+                return httpx.Response(
+                    200,
+                    json=[{
+                        "id": dataset_id,
+                        "owner_id": "test-user",
+                        "source": "ncbi_geo",
+                        "accession": "GSE12345",
+                        "organism": "Homo sapiens",
+                        "lifecycle": "available",
+                        "dataset_versions": [{
+                            "id": version_id,
+                            "version": 1,
+                            "file_format": "tsv",
+                            "size_bytes": len(file_bytes),
+                            "sha256": hashlib.sha256(file_bytes).hexdigest(),
+                            "storage_key": f"test-user/{dataset_id}/matrix.tsv",
+                            "source_url": "https://example.test/matrix.tsv",
+                        }],
+                    }],
+                    request=request,
+                )
+            return httpx.Response(200, content=file_bytes, request=request)
+
+        async def post(self, url, **_kwargs):
+            return httpx.Response(
+                201,
+                json=[{"id": "33333333-3333-4333-8333-333333333333"}],
+                request=httpx.Request("POST", url),
+            )
+
+        async def patch(self, url, *, json, **_kwargs):
+            run_updates.append(json)
+            return httpx.Response(
+                204,
+                request=httpx.Request("PATCH", url),
+            )
+
+    def fail_qc(_path):
+        raise RuntimeError("unexpected parser failure")
+
+    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
+    monkeypatch.setattr(
+        "computational_engine.geo_matrix.inspect_geo_series_matrix",
+        fail_qc,
+    )
+
+    response = client.post(
+        f"/api/datasets/{dataset_id}/qc",
+        json={"dataset_version_id": version_id},
+        headers={"Authorization": "Bearer test-token"},
+    )
+
+    assert response.status_code == 500
+    assert response.json()["error"] == "Dataset QC failed unexpectedly. Please try again."
+    assert len(run_updates) == 2
+    assert run_updates[0]["status"] == "running"
+    assert run_updates[1]["status"] == "failed"
+    assert run_updates[1]["error_code"] == "INTERNAL_ERROR"
+    assert run_updates[1]["error_message"] == "Unexpected internal error during dataset QC."
+
+
 def test_qc_persistence_response_rejects_forbidden_write(caplog):
     response = httpx.Response(
         403,

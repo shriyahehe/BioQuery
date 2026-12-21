@@ -2417,6 +2417,31 @@ async def run_dataset_qc(
             except Exception:
                 logger.exception("Could not persist failed QC run %s", run_id)
         raise HTTPException(status_code=503, detail="Dataset QC is temporarily unavailable.") from exc
+    except Exception as exc:
+        logger.exception("Unexpected dataset QC failure for run %s", run_id)
+        if run_created:
+            try:
+                async with httpx.AsyncClient(timeout=10.0) as failure_client:
+                    failure_response = await failure_client.patch(
+                        f"{SUPABASE_URL}/rest/v1/analysis_runs",
+                        params={"id": f"eq.{run_id}", "owner_id": f"eq.{user_id}"},
+                        headers=_supabase_service_headers(),
+                        json={
+                            "status": "failed",
+                            "error_code": "INTERNAL_ERROR",
+                            "error_message": "Unexpected internal error during dataset QC.",
+                            "finished_at": datetime.now(timezone.utc).isoformat(),
+                        },
+                    )
+                    _qc_persistence_succeeded(
+                        failure_response, operation="mark_failed_unexpected", run_id=run_id
+                    )
+            except Exception:
+                logger.exception("Could not persist failed QC run %s", run_id)
+        raise HTTPException(
+            status_code=500,
+            detail="Dataset QC failed unexpectedly. Please try again.",
+        ) from exc
     finally:
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
