@@ -429,7 +429,10 @@ export default function LiteratureSearch() {
 
       const first = focusable[0]
       const last = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
+      if (!dialog.contains(document.activeElement)) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first).focus()
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault()
         last.focus()
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -1658,16 +1661,21 @@ export default function LiteratureSearch() {
                     </div>
 
                     <div className="flex flex-col gap-3 md:flex-row">
-                      <select
-                        value={selectedProjectId}
-                        onChange={(event) =>
-                          setSelectedProjectId(
-                            event.target.value,
-                          )
-                        }
-                        disabled={loadingProjects || saved}
-                        className="h-11 flex-1 border border-[#d5ddd2] bg-white px-3 text-sm text-[#344334] outline-none focus:border-[#7d9878] disabled:opacity-60"
-                      >
+                      <div className="min-w-0 flex-1">
+                        <label htmlFor="paper-project-select" className="mb-1 block text-xs font-medium text-[#526358]">
+                          Research project
+                        </label>
+                        <select
+                          id="paper-project-select"
+                          value={selectedProjectId}
+                          onChange={(event) =>
+                            setSelectedProjectId(
+                              event.target.value,
+                            )
+                          }
+                          disabled={loadingProjects || saved}
+                          className="h-11 w-full border border-[#d5ddd2] bg-white px-3 text-sm text-[#344334] outline-none focus:border-[#7d9878] disabled:opacity-60"
+                        >
                         <option value="">
                           {loadingProjects
                             ? 'Loading projects...'
@@ -1682,7 +1690,8 @@ export default function LiteratureSearch() {
                             {project.name}
                           </option>
                         ))}
-                      </select>
+                        </select>
+                      </div>
 
                       <button
                         type="button"
