@@ -31,7 +31,7 @@ export async function searchPubMed(
   )
 
   const data = (await response.json()) as
-    | PubMedResponse
+    | PubMedSearchResults
     | { error?: string }
 
   if (!response.ok) {
