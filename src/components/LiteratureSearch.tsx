@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ExternalLink,
   FileText,
@@ -133,6 +134,10 @@ export default function LiteratureSearch() {
   const [activeStarter, setActiveStarter] = useState('genes')
   const selectedStarter = starterGroups.find((group) => group.id === activeStarter) ?? starterGroups[0]
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const paperDialogRef = useRef<HTMLDivElement>(null)
+  const paperCloseButtonRef = useRef<HTMLButtonElement>(null)
+  const closeModalRef = useRef<() => void>(() => {})
+  const analysisAbortControllerRef = useRef<AbortController | null>(null)
   const [copiedPaperId, setCopiedPaperId] = useState<string | null>(null)
 
   const [recentSearches, setRecentSearches] = useState<
@@ -141,6 +146,8 @@ export default function LiteratureSearch() {
   const [loadingSearchHistory, setLoadingSearchHistory] =
     useState(false)
   const [papers, setPapers] = useState<PubMedPaper[]>([])
+  const [totalCount, setTotalCount] = useState(0)
+  const [hasSearched, setHasSearched] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -289,6 +296,8 @@ export default function LiteratureSearch() {
     }
 
     setLoading(true)
+    setHasSearched(true)
+    setTotalCount(0)
     setError('')
     setPapers([])
     setSelectedPaper(null)
@@ -305,10 +314,10 @@ export default function LiteratureSearch() {
     setSaveError('')
 
     try {
-      const results =
-        await searchPubMed(trimmedQuery)
+      const results = await searchPubMed(trimmedQuery)
 
-      setPapers(results)
+      setPapers(results.papers)
+      setTotalCount(results.count)
 
       const {
         data: { user },
@@ -370,10 +379,9 @@ export default function LiteratureSearch() {
   }
 
   function closeModal() {
-    if (analyzing) {
-      return
-    }
-
+    analysisAbortControllerRef.current?.abort()
+    analysisAbortControllerRef.current = null
+    setAnalyzing(false)
     setSelectedPaper(null)
     setPaperDetails(null)
     setAnalysis('')
@@ -388,11 +396,66 @@ export default function LiteratureSearch() {
     setSaveError('')
   }
 
+  closeModalRef.current = closeModal
+
+  useEffect(() => {
+    if (!selectedPaper) return
+
+    const dialog = paperDialogRef.current
+    const previousFocus = document.activeElement as HTMLElement | null
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    paperCloseButtonRef.current?.focus()
+
+    function handleDialogKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        closeModalRef.current()
+        return
+      }
+
+      if (event.key !== 'Tab' || !dialog) return
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.getAttribute('aria-hidden') !== 'true')
+
+      if (!focusable.length) {
+        event.preventDefault()
+        dialog.focus()
+        return
+      }
+
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (!dialog.contains(document.activeElement)) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first).focus()
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', handleDialogKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleDialogKeyDown)
+      document.body.style.overflow = previousOverflow
+      previousFocus?.focus()
+    }
+  }, [selectedPaper])
+
   async function handleAnalyzePaper() {
     if (!paperDetails) {
       return
     }
 
+    const controller = new AbortController()
+    analysisAbortControllerRef.current = controller
     setAnalyzing(true)
     setAnalysis('')
     setAnalysisError('')
@@ -405,6 +468,7 @@ export default function LiteratureSearch() {
           headers: {
             'Content-Type': 'application/json',
           },
+          signal: controller.signal,
           body: JSON.stringify({
             title: paperDetails.title,
             authors: paperDetails.authors,
@@ -429,13 +493,18 @@ export default function LiteratureSearch() {
 
       setAnalysis(data.analysis || '')
     } catch (err) {
-      setAnalysisError(
-        err instanceof Error
-          ? err.message
-          : 'AI analysis failed.',
-      )
+      if (!controller.signal.aborted) {
+        setAnalysisError(
+          err instanceof Error
+            ? err.message
+            : 'AI analysis failed.',
+        )
+      }
     } finally {
-      setAnalyzing(false)
+      if (analysisAbortControllerRef.current === controller) {
+        analysisAbortControllerRef.current = null
+        setAnalyzing(false)
+      }
     }
   }
 
@@ -795,7 +864,7 @@ export default function LiteratureSearch() {
       )}
 
       {/* Interactive research starter explorer */}
-      {!loading && papers.length === 0 && !error && (
+      {!hasSearched && !loading && papers.length === 0 && !error && (
         <section className="bq-starter-explorer mt-8 overflow-hidden rounded-[24px] border" aria-label="Explore research topics">
           <div className="flex flex-col gap-2 border-b px-5 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-7">
             <div>
@@ -856,7 +925,7 @@ export default function LiteratureSearch() {
           </div>
         )}
 
-        {!loading && papers.length === 0 && !error && (
+        {hasSearched && !loading && papers.length === 0 && !error && (
           <div className="bq-empty-state" aria-live="polite">
             <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#cbd8c8] bg-[#f5f7f0] text-[#547653]"><Search size={18} /></div>
             <p className="font-serif text-xl text-[#354635]">{query.trim() ? 'No papers found for this search.' : 'Start with a research question.'}</p>
@@ -869,7 +938,7 @@ export default function LiteratureSearch() {
           <div>
             <div className="mb-5 flex items-center justify-between border-b border-[#d8ded5] pb-3">
               <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#71806f]">
-                {papers.length} papers found
+                Showing {papers.length} of {totalCount.toLocaleString()} matching papers · Best Match
               </p>
             </div>
 
@@ -947,9 +1016,16 @@ export default function LiteratureSearch() {
       </div>
 
       {/* Paper Modal */}
-      {selectedPaper && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#17251a]/45 p-4 backdrop-blur-[2px]">
-          <div className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto border border-[#d4ddd1] bg-[#fbfcf8] shadow-[0_25px_80px_rgba(20,40,25,0.2)]">
+      {selectedPaper && createPortal((
+        <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#17251a]/45 p-4 backdrop-blur-[2px]">
+          <div
+            ref={paperDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="paper-dialog-title"
+            tabIndex={-1}
+            className="relative my-auto max-h-[92dvh] w-full max-w-4xl overflow-y-auto border border-[#d4ddd1] bg-[#fbfcf8] shadow-[0_25px_80px_rgba(20,40,25,0.2)]"
+          >
             {/* Modal Header */}
             <div className="sticky top-0 z-10 flex items-start justify-between border-b border-[#d9dfd6] bg-[#fbfcf8]/95 px-6 py-5 backdrop-blur">
               <div className="pr-6">
@@ -957,15 +1033,17 @@ export default function LiteratureSearch() {
                   PubMed • PMID {selectedPaper.pmid}
                 </div>
 
-                <h2 className="font-serif text-2xl leading-8 text-[#1f3723]">
+                <h2 id="paper-dialog-title" className="font-serif text-2xl leading-8 text-[#1f3723]">
                   {selectedPaper.title}
                 </h2>
               </div>
 
               <button
+                ref={paperCloseButtonRef}
                 type="button"
                 onClick={closeModal}
-                className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#d6ded3] text-[#667265] transition hover:bg-[#eef2eb]"
+                aria-label="Close paper"
+                className="relative z-20 flex h-11 w-11 shrink-0 items-center justify-center border border-[#d6ded3] text-[#667265] transition hover:bg-[#eef2eb]"
               >
                 <X size={17} />
               </button>
@@ -1583,16 +1661,21 @@ export default function LiteratureSearch() {
                     </div>
 
                     <div className="flex flex-col gap-3 md:flex-row">
-                      <select
-                        value={selectedProjectId}
-                        onChange={(event) =>
-                          setSelectedProjectId(
-                            event.target.value,
-                          )
-                        }
-                        disabled={loadingProjects || saved}
-                        className="h-11 flex-1 border border-[#d5ddd2] bg-white px-3 text-sm text-[#344334] outline-none focus:border-[#7d9878] disabled:opacity-60"
-                      >
+                      <div className="min-w-0 flex-1">
+                        <label htmlFor="paper-project-select" className="mb-1 block text-xs font-medium text-[#526358]">
+                          Research project
+                        </label>
+                        <select
+                          id="paper-project-select"
+                          value={selectedProjectId}
+                          onChange={(event) =>
+                            setSelectedProjectId(
+                              event.target.value,
+                            )
+                          }
+                          disabled={loadingProjects || saved}
+                          className="h-11 w-full border border-[#d5ddd2] bg-white px-3 text-sm text-[#344334] outline-none focus:border-[#7d9878] disabled:opacity-60"
+                        >
                         <option value="">
                           {loadingProjects
                             ? 'Loading projects...'
@@ -1607,7 +1690,8 @@ export default function LiteratureSearch() {
                             {project.name}
                           </option>
                         ))}
-                      </select>
+                        </select>
+                      </div>
 
                       <button
                         type="button"
@@ -1664,7 +1748,7 @@ export default function LiteratureSearch() {
             </div>
           </div>
         </div>
-      )}
+      ), document.body)}
     </section>
   )
 }

@@ -385,11 +385,17 @@ async def search_pubmed(q: str = Query(default="", min_length=1)) -> dict[str, A
         raise HTTPException(status_code=400, detail="Search query is required.")
 
     search_response = await pubmed_get("esearch.fcgi", {
-        "db": "pubmed", "term": query, "retmode": "json", "retmax": "10",
+        "db": "pubmed", "term": query, "retmode": "json",
+        "retmax": "10", "sort": "relevance",
     })
-    ids = search_response.json().get("esearchresult", {}).get("idlist", [])
+    search_result = search_response.json().get("esearchresult", {})
+    ids = search_result.get("idlist", [])
+    try:
+        total_count = int(search_result.get("count", len(ids)))
+    except (TypeError, ValueError):
+        total_count = len(ids)
     if not ids:
-        empty_result = {"count": 0, "papers": []}
+        empty_result = {"count": total_count, "papers": []}
         cache_set(cache_key, empty_result, PUBMED_SEARCH_TTL_SECONDS)
         return empty_result
 
@@ -414,7 +420,7 @@ async def search_pubmed(q: str = Query(default="", min_length=1)) -> dict[str, A
             "url": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
         })
 
-    result = {"count": len(papers), "papers": papers}
+    result = {"count": total_count, "papers": papers}
     cache_set(cache_key, result, PUBMED_SEARCH_TTL_SECONDS)
     return result
 

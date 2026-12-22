@@ -401,9 +401,9 @@ function DatasetLibrary() {
               ) : datasets.length ? (
                 <div className="space-y-2">
                   {datasets.map((dataset) => (
-                    <div key={dataset.id} className="flex items-center justify-between gap-3 rounded-xl border border-[#e5ebe2] p-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-[#314736]">{dataset.title}</p>
+                    <div key={dataset.id} className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-[#e5ebe2] p-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-xs font-semibold text-[#314736] [overflow-wrap:anywhere]">{dataset.title}</p>
                         <p className="mt-1 text-[10px] text-[#89968a]">{dataset.accession} · {dataset.lifecycle}</p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">

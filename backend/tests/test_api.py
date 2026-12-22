@@ -45,7 +45,10 @@ def test_pubmed_search_returns_papers_and_uses_cache(monkeypatch):
     async def fake_pubmed_get(endpoint, params, attempts=3):
         calls.append(endpoint)
         if endpoint == "esearch.fcgi":
-            return make_response(json_data={"esearchresult": {"idlist": ["12345"]}})
+            assert params["sort"] == "relevance"
+            return make_response(json_data={
+                "esearchresult": {"count": "42", "idlist": ["12345"]}
+            })
         return make_response(json_data={
             "result": {
                 "12345": {
@@ -63,7 +66,7 @@ def test_pubmed_search_returns_papers_and_uses_cache(monkeypatch):
     second = client.get("/api/pubmed/search", params={"q": "bioquery-ci-test"})
 
     assert first.status_code == 200
-    assert first.json()["count"] == 1
+    assert first.json()["count"] == 42
     assert first.json()["papers"][0]["pmid"] == "12345"
     assert second.json() == first.json()
     assert calls == ["esearch.fcgi", "esummary.fcgi"]

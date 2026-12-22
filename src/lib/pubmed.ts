@@ -11,7 +11,7 @@ export type PubMedPaperDetails = PubMedPaper & {
   abstract: string | null
 }
 
-type PubMedResponse = {
+export type PubMedSearchResults = {
   count: number
   papers: PubMedPaper[]
 }
@@ -25,13 +25,13 @@ import { API_URL } from './apiConfig'
 
 export async function searchPubMed(
   query: string,
-): Promise<PubMedPaper[]> {
+): Promise<PubMedSearchResults> {
   const response = await fetch(
     `${API_URL}/api/pubmed/search?q=${encodeURIComponent(query)}`,
   )
 
   const data = (await response.json()) as
-    | PubMedResponse
+    | PubMedSearchResults
     | { error?: string }
 
   if (!response.ok) {
@@ -42,7 +42,9 @@ export async function searchPubMed(
     )
   }
 
-  return 'papers' in data ? data.papers : []
+  return 'papers' in data
+    ? { count: data.count, papers: data.papers }
+    : { count: 0, papers: [] }
 }
 
 export async function getPubMedPaper(

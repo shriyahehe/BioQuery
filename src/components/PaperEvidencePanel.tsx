@@ -460,14 +460,43 @@ export default function PaperEvidencePanel({ pmid, title }: Props) {
                       </p>
 
                       <div className="flex flex-wrap gap-2">
-                        {claim.evidence_passage_ids.map((id) => (
-                          <span
-                            key={id}
-                            className="border border-[#d5dfd1] bg-[#f7f9f4] px-2 py-1 font-mono text-[10px] text-[#52704e]"
-                          >
-                            {id}
-                          </span>
-                        ))}
+                        {claim.evidence_passage_ids.map((id) => {
+                          const passage = paper?.passages.find(
+                            (item) => item.passage_id === id,
+                          )
+
+                          return (
+                            <article
+                              key={id}
+                              className="w-full min-w-0 border border-[#d5dfd1] bg-[#f7f9f4] p-3"
+                            >
+                              <div className="mb-2 flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-[10px] font-semibold text-[#52704e]">
+                                  {id}
+                                </span>
+                                {passage?.section && (
+                                  <span className="text-[10px] text-[#718071]">
+                                    {passage.section}
+                                  </span>
+                                )}
+                                {passage?.page && (
+                                  <span className="text-[10px] text-[#718071]">
+                                    Page {passage.page}
+                                  </span>
+                                )}
+                              </div>
+                              {passage ? (
+                                <p className="whitespace-pre-wrap break-words text-xs leading-6 text-[#435044]">
+                                  {passage.text}
+                                </p>
+                              ) : (
+                                <p className="text-xs text-[#8b5148]">
+                                  Source passage text is unavailable in this view. The citation locator is retained, but the evidence cannot be inspected here.
+                                </p>
+                              )}
+                            </article>
+                          )
+                        })}
                       </div>
                     </div>
                   </article>
