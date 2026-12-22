@@ -200,7 +200,7 @@ function SavedPapers() {
                       )}
                     </div>
 
-                    <h3 className="font-serif text-[25px] leading-tight tracking-[-0.025em] text-[#17301c]">
+                    <h3 className="break-words font-serif text-[25px] leading-tight tracking-[-0.025em] text-[#17301c] [overflow-wrap:anywhere]">
                       {paper.title}
                     </h3>
 
