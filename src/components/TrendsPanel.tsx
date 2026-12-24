@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
+import LoadingSkeleton from './LoadingSkeleton'
 import { Activity, ArrowUpRight, Loader2, Search } from 'lucide-react'
 
 type TrendPoint = { year: number; count: number }
@@ -130,7 +131,7 @@ export default function TrendsPanel() {
           </div>
         )}
 
-        {loading && <div className="flex items-center justify-center gap-3 px-6 py-16 text-sm text-[#657765]"><Loader2 size={17} className="animate-spin" />Retrieving annual publication counts from PubMed…</div>}
+        {loading && <LoadingSkeleton label="Retrieving annual publication counts from PubMed" rows={3} className="px-6 py-8 md:px-8" />}
 
         {result && (
           <div className="p-5 md:p-8">

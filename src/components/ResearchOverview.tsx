@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import LoadingSkeleton from './LoadingSkeleton'
 import {
   BookOpen,
   ClipboardList,
@@ -159,12 +160,8 @@ function ResearchOverview() {
   if (loading) {
     return (
       <section className="border-b border-[#d6e0d1] bg-[#fafbf7] px-5 py-10 md:px-8">
-        <div className="mx-auto flex max-w-[1200px] items-center gap-2 text-[11px] uppercase tracking-[0.16em] text-[#68806e]">
-          <Loader2
-            size={14}
-            className="animate-spin"
-          />
-          Loading research overview...
+        <div className="mx-auto max-w-[1200px]">
+          <LoadingSkeleton label="Loading research overview" rows={2} />
         </div>
       </section>
     )
