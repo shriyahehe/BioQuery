@@ -4,7 +4,6 @@ import {
   BookOpen,
   ClipboardList,
   FolderOpen,
-  Loader2,
   ArrowUpRight,
 } from 'lucide-react'
 
