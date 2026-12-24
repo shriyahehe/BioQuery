@@ -13,6 +13,7 @@ import {
 
 import { authenticatedApiFetch } from '../api'
 import { API_URL } from '../lib/apiConfig'
+import LoadingSkeleton from './LoadingSkeleton'
 
 type GeoStudy = {
   accession: string
@@ -397,7 +398,7 @@ function DatasetLibrary() {
                 <ShieldCheck size={18} className="text-[#66856b]" />
               </div>
               {loadingDatasets ? (
-                <div className="flex items-center gap-2 py-6 text-xs text-[#829087]"><Loader2 size={15} className="animate-spin" /> Loading library...</div>
+                <LoadingSkeleton label="Loading dataset library" rows={2} className="py-2" />
               ) : datasets.length ? (
                 <div className="space-y-2">
                   {datasets.map((dataset) => (
