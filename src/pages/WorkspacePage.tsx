@@ -11,6 +11,7 @@ import DatasetLibrary from '../components/DatasetLibrary'
 
 import { getCurrentUser, signOut } from '../lib/auth'
 import ThemeToggle from '../components/ThemeToggle'
+import LoadingSkeleton from '../components/LoadingSkeleton'
 
 function WorkspacePage() {
   const [userName, setUserName] = useState('Researcher')
@@ -71,11 +72,15 @@ function WorkspacePage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f5f7f0]">
-        <div className="text-[12px] font-medium uppercase tracking-[0.2em] text-[#68806e]">
-          Loading workspace...
+      <main className="min-h-screen bg-[#f5f7f0] px-5 py-6 md:px-8" aria-busy="true">
+        <div className="mx-auto max-w-[1280px]">
+          <div className="mb-8 flex items-center gap-3" aria-hidden="true">
+            <span className="bq-skeleton-line h-10 w-7 rounded" />
+            <span className="bq-skeleton-line h-4 w-28" />
+          </div>
+          <LoadingSkeleton label="Loading workspace" rows={4} />
         </div>
-      </div>
+      </main>
     )
   }
 
