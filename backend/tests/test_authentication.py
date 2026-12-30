@@ -265,3 +265,62 @@ def test_authentication_provider_network_failure_returns_service_unavailable(mon
     assert response.json()["error"] == (
         "Authentication service is temporarily unavailable. Please try again."
     )
+
+
+def test_dataset_list_uses_bounded_pagination_and_returns_has_more(monkeypatch):
+    calls = []
+    records = [{"id": str(index)} for index in range(4)]
+
+    class FakeDatasetClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def get(self, url, *, params=None, headers=None):
+            calls.append((url, params, headers))
+            return main.httpx.Response(200, json=records)
+
+    monkeypatch.setattr(main.httpx, "AsyncClient", lambda **_kwargs: FakeDatasetClient())
+    monkeypatch.setattr(main, "SUPABASE_URL", "https://supabase.test")
+    monkeypatch.setattr(main, "SUPABASE_PUBLISHABLE_KEY", "publishable-test-key")
+    monkeypatch.setitem(main.app.dependency_overrides, main.require_authenticated_user, lambda: {"id": "pagination-user"})
+
+    try:
+        response = client.get("/api/datasets", params={"limit": 3, "offset": 6}, headers={"Authorization": "Bearer pagination-token"})
+    finally:
+        main.app.dependency_overrides.pop(main.require_authenticated_user, None)
+
+    assert response.status_code == 200
+    assert response.json() == {"datasets": records[:3], "count": 3, "offset": 6, "limit": 3, "has_more": True}
+    assert len(calls) == 1
+    assert calls[0][1]["limit"] == 4
+    assert calls[0][1]["offset"] == 6
+    assert calls[0][2]["Authorization"] == "Bearer pagination-token"
+
+
+def test_dataset_list_reports_no_more_records_for_last_page(monkeypatch):
+    class FakeDatasetClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def get(self, url, *, params=None, headers=None):
+            return main.httpx.Response(200, json=[{"id": "last"}])
+
+    monkeypatch.setattr(main.httpx, "AsyncClient", lambda **_kwargs: FakeDatasetClient())
+    monkeypatch.setattr(main, "SUPABASE_URL", "https://supabase.test")
+    monkeypatch.setattr(main, "SUPABASE_PUBLISHABLE_KEY", "publishable-test-key")
+    monkeypatch.setitem(main.app.dependency_overrides, main.require_authenticated_user, lambda: {"id": "pagination-user"})
+
+    try:
+        response = client.get("/api/datasets", params={"limit": 3, "offset": 9}, headers={"Authorization": "Bearer pagination-token"})
+    finally:
+        main.app.dependency_overrides.pop(main.require_authenticated_user, None)
+
+    assert response.status_code == 200
+    assert response.json()["datasets"] == [{"id": "last"}]
+    assert response.json()["has_more"] is False
