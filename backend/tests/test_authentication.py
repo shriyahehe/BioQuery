@@ -194,3 +194,74 @@ def test_dataset_access_uses_callers_identity_and_never_escalates_to_service_rol
         assert params["owner_id"] == "eq.user-b"
     if path.endswith("/download-url"):
         assert not any(call[0] == "post" for call in calls)
+
+
+@pytest.mark.parametrize(
+    ("status_code", "payload", "expected_status", "expected_message"),
+    [
+        (401, {"message": "invalid token"}, 401, "Your session is invalid or expired. Please sign in again."),
+        (403, {"message": "forbidden"}, 401, "Your session is invalid or expired. Please sign in again."),
+        (500, {"message": "provider failure"}, 503, "Unable to verify your session right now. Please try again."),
+        (200, {}, 401, "Your session is invalid. Please sign in again."),
+    ],
+)
+def test_authentication_provider_statuses_fail_closed(
+    monkeypatch, status_code, payload, expected_status, expected_message
+):
+    calls = []
+
+    class FakeAuthClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def get(self, url, *, headers):
+            calls.append((url, headers))
+            return main.httpx.Response(status_code, json=payload)
+
+    monkeypatch.setattr(main.httpx, "AsyncClient", lambda **_kwargs: FakeAuthClient())
+    monkeypatch.setattr(main, "SUPABASE_URL", "https://supabase.test")
+    monkeypatch.setattr(main, "SUPABASE_PUBLISHABLE_KEY", "publishable-test-key")
+
+    response = client.post(
+        "/api/ai/analyze-paper",
+        headers={"Authorization": "Bearer test-user-token"},
+        json={"title": "Test paper", "abstract": "Test abstract."},
+    )
+
+    assert response.status_code == expected_status
+    assert response.json()["error"] == expected_message
+    assert len(calls) == 1
+    assert calls[0][0] == "https://supabase.test/auth/v1/user"
+    assert calls[0][1]["Authorization"] == "Bearer test-user-token"
+    assert calls[0][1]["apikey"] == "publishable-test-key"
+
+
+def test_authentication_provider_network_failure_returns_service_unavailable(monkeypatch):
+    class FailingAuthClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def get(self, url, *, headers):
+            request = main.httpx.Request("GET", url)
+            raise main.httpx.ConnectError("provider unavailable", request=request)
+
+    monkeypatch.setattr(main.httpx, "AsyncClient", lambda **_kwargs: FailingAuthClient())
+    monkeypatch.setattr(main, "SUPABASE_URL", "https://supabase.test")
+    monkeypatch.setattr(main, "SUPABASE_PUBLISHABLE_KEY", "publishable-test-key")
+
+    response = client.post(
+        "/api/ai/analyze-paper",
+        headers={"Authorization": "Bearer test-user-token"},
+        json={"title": "Test paper", "abstract": "Test abstract."},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["error"] == (
+        "Authentication service is temporarily unavailable. Please try again."
+    )
