@@ -66,6 +66,7 @@ type DatasetRecord = {
 type DatasetListResponse = {
   datasets: DatasetRecord[]
   count: number
+  has_more: boolean
 }
 
 function DatasetLibrary() {
@@ -79,6 +80,8 @@ function DatasetLibrary() {
   const [loadingSearch, setLoadingSearch] = useState(false)
   const [loadingFiles, setLoadingFiles] = useState(false)
   const [loadingDatasets, setLoadingDatasets] = useState(true)
+  const [loadingMoreDatasets, setLoadingMoreDatasets] = useState(false)
+  const [hasMoreDatasets, setHasMoreDatasets] = useState(false)
   const [ingesting, setIngesting] = useState(false)
   const [downloadingId, setDownloadingId] = useState('')
   const [qcRunningId, setQcRunningId] = useState('')
@@ -87,20 +90,30 @@ function DatasetLibrary() {
   const [notice, setNotice] = useState('')
   const [lastPreview, setLastPreview] = useState<Record<string, unknown> | null>(null)
 
-  async function loadDatasets() {
-    setLoadingDatasets(true)
+  async function loadDatasets(reset = true) {
+    const offset = reset ? 0 : datasets.length
+    if (reset) {
+      setLoadingDatasets(true)
+    } else {
+      setLoadingMoreDatasets(true)
+    }
+    setError('')
     try {
-      const response = await authenticatedApiFetch(`${API_URL}/api/datasets`)
+      const response = await authenticatedApiFetch(
+        `${API_URL}/api/datasets?limit=50&offset=${offset}`,
+      )
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}))
         throw new Error(payload.error || payload.detail || 'Unable to load your dataset library.')
       }
       const payload = await response.json() as DatasetListResponse
-      setDatasets(payload.datasets ?? [])
+      setDatasets((current) => reset ? payload.datasets ?? [] : [...current, ...(payload.datasets ?? [])])
+      setHasMoreDatasets(Boolean(payload.has_more))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load your dataset library.')
     } finally {
       setLoadingDatasets(false)
+      setLoadingMoreDatasets(false)
     }
   }
 
@@ -392,7 +405,7 @@ function DatasetLibrary() {
                   </div>
                   <div>
                     <h3 className="text-base font-semibold text-[#203a26]">Your stored datasets</h3>
-                    <p className="text-xs text-[#829087]">{datasets.length} registered dataset{datasets.length === 1 ? '' : 's'}</p>
+                    <p className="text-xs text-[#829087]">{datasets.length} dataset{datasets.length === 1 ? '' : 's'} loaded</p>
                   </div>
                 </div>
                 <ShieldCheck size={18} className="text-[#66856b]" />
@@ -435,6 +448,16 @@ function DatasetLibrary() {
                 <p className="rounded-xl border border-dashed border-[#dce5d8] px-4 py-7 text-center text-xs text-[#8a968b]">
                   Your dataset library is empty. Discover a GEO study to get started.
                 </p>
+              )}
+              {hasMoreDatasets && (
+                <button
+                  type="button"
+                  onClick={() => void loadDatasets(false)}
+                  disabled={loadingMoreDatasets}
+                  className="mt-3 w-full rounded-xl border border-[#cbd8c8] px-4 py-2.5 text-xs font-semibold text-[#36523c] transition hover:bg-[#eef4e9] disabled:opacity-50"
+                >
+                  {loadingMoreDatasets ? 'Loading…' : 'Load more datasets'}
+                </button>
               )}
             </div>
           </div>

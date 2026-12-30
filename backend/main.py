@@ -570,9 +570,11 @@ def _qc_persistence_succeeded(
 @app.get("/api/datasets")
 async def list_user_datasets(
     request: Request,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     user: dict[str, Any] = Depends(require_authenticated_user),
 ) -> dict[str, Any]:
-    """List dataset metadata visible to the authenticated user."""
+    """List a bounded page of dataset metadata visible to the authenticated user."""
     token = _bearer_token(request)
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
@@ -581,6 +583,8 @@ async def list_user_datasets(
                 params={
                     "select": "id,source,accession,title,organism,description,license,visibility,lifecycle,metadata,created_at,dataset_versions(id,version,file_format,size_bytes,sha256,created_at)",
                     "order": "created_at.desc",
+                    "limit": limit + 1,
+                    "offset": offset,
                 },
                 headers=_supabase_user_headers(token),
             )
@@ -592,7 +596,9 @@ async def list_user_datasets(
     records = response.json()
     if not isinstance(records, list):
         raise HTTPException(status_code=502, detail="Dataset registry returned an invalid response.")
-    return {"datasets": records, "count": len(records)}
+    has_more = len(records) > limit
+    page = records[:limit]
+    return {"datasets": page, "count": len(page), "offset": offset, "limit": limit, "has_more": has_more}
 
 
 @app.post("/api/datasets/upload", status_code=201)
