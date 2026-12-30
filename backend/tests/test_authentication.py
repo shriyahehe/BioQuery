@@ -284,6 +284,7 @@ def test_dataset_list_uses_bounded_pagination_and_returns_has_more(monkeypatch):
 
     monkeypatch.setattr(main.httpx, "AsyncClient", lambda **_kwargs: FakeDatasetClient())
     monkeypatch.setattr(main, "SUPABASE_URL", "https://supabase.test")
+    monkeypatch.setattr(main, "SUPABASE_PUBLISHABLE_KEY", "publishable-test-key")
     monkeypatch.setitem(main.app.dependency_overrides, main.require_authenticated_user, lambda: {"id": "pagination-user"})
 
     try:
@@ -312,6 +313,7 @@ def test_dataset_list_reports_no_more_records_for_last_page(monkeypatch):
 
     monkeypatch.setattr(main.httpx, "AsyncClient", lambda **_kwargs: FakeDatasetClient())
     monkeypatch.setattr(main, "SUPABASE_URL", "https://supabase.test")
+    monkeypatch.setattr(main, "SUPABASE_PUBLISHABLE_KEY", "publishable-test-key")
     monkeypatch.setitem(main.app.dependency_overrides, main.require_authenticated_user, lambda: {"id": "pagination-user"})
 
     try:
