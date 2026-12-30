@@ -103,6 +103,7 @@ PUBMED_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 CACHE_MAX_ITEMS = 256
 PUBMED_SEARCH_TTL_SECONDS = 300
 PUBMED_PAPER_TTL_SECONDS = 1800
+BIOLOGICAL_SEARCH_TTL_SECONDS = 300
 response_cache: OrderedDict[str, tuple[float, Any]] = OrderedDict()
 
 
@@ -432,8 +433,14 @@ async def search_geo_datasets(
     limit: int = Query(default=10, ge=1, le=25),
 ) -> dict[str, Any]:
     """Discover NCBI GEO studies. Returns study metadata, not expression data."""
+    cache_key = f"biological-search:geo:{q.strip()}:{limit}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
     try:
-        return await search_geo(q, limit)
+        result = await search_geo(q, limit)
+        cache_set(cache_key, result, BIOLOGICAL_SEARCH_TTL_SECONDS)
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ProviderError as exc:
@@ -447,8 +454,14 @@ async def search_uniprot_entries(
     limit: int = Query(default=10, ge=1, le=25),
 ) -> dict[str, Any]:
     """Search UniProtKB protein records."""
+    cache_key = f"biological-search:uniprot:{q.strip()}:{limit}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
     try:
-        return await search_uniprot(q, limit)
+        result = await search_uniprot(q, limit)
+        cache_set(cache_key, result, BIOLOGICAL_SEARCH_TTL_SECONDS)
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ProviderError as exc:
@@ -462,8 +475,14 @@ async def search_pdb_structures(
     limit: int = Query(default=10, ge=1, le=25),
 ) -> dict[str, Any]:
     """Search RCSB PDB experimental structure records."""
+    cache_key = f"biological-search:pdb:{q.strip()}:{limit}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
     try:
-        return await search_pdb(q, limit)
+        result = await search_pdb(q, limit)
+        cache_set(cache_key, result, BIOLOGICAL_SEARCH_TTL_SECONDS)
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ProviderError as exc:

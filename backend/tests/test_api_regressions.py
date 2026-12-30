@@ -260,3 +260,49 @@ def test_health_endpoint_remains_public_and_stable():
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "service": "BioQuery API"}
+
+
+@pytest.mark.parametrize(
+    ("path", "function_name", "payload"),
+    [
+        ("/api/biological/geo", "search_geo", {"studies": [{"accession": "GSE123"}]}),
+        ("/api/biological/uniprot", "search_uniprot", {"proteins": [{"accession": "P12345"}]}),
+        ("/api/biological/pdb", "search_pdb", {"structures": [{"pdb_id": "1ABC"}]}),
+    ],
+)
+def test_biological_search_reuses_cached_provider_result(monkeypatch, path, function_name, payload):
+    calls = []
+
+    async def fake_search(query, limit):
+        calls.append((query, limit))
+        return payload
+
+    monkeypatch.setattr(main, function_name, fake_search)
+
+    first = client.get(path, params={"q": "BRCA1", "limit": 5})
+    second = client.get(path, params={"q": "BRCA1", "limit": 5})
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json() == payload
+    assert second.json() == payload
+    assert calls == [("BRCA1", 5)]
+
+
+def test_biological_search_cache_separates_result_limits(monkeypatch):
+    calls = []
+
+    async def fake_search(query, limit):
+        calls.append(limit)
+        return {"count": limit, "studies": []}
+
+    monkeypatch.setattr(main, "search_geo", fake_search)
+
+    first = client.get("/api/biological/geo", params={"q": "BRCA1", "limit": 5})
+    second = client.get("/api/biological/geo", params={"q": "BRCA1", "limit": 10})
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json()["count"] == 5
+    assert second.json()["count"] == 10
+    assert calls == [5, 10]
