@@ -297,6 +297,7 @@ def test_dataset_list_uses_bounded_pagination_and_returns_has_more(monkeypatch):
     assert len(calls) == 1
     assert calls[0][1]["limit"] == 4
     assert calls[0][1]["offset"] == 6
+    assert calls[0][1]["order"] == "created_at.desc,id.desc"
     assert calls[0][2]["Authorization"] == "Bearer pagination-token"
 
 

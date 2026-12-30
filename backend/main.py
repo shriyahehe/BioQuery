@@ -582,7 +582,7 @@ async def list_user_datasets(
                 f"{SUPABASE_URL}/rest/v1/datasets",
                 params={
                     "select": "id,source,accession,title,organism,description,license,visibility,lifecycle,metadata,created_at,dataset_versions(id,version,file_format,size_bytes,sha256,created_at)",
-                    "order": "created_at.desc",
+                    "order": "created_at.desc,id.desc",
                     "limit": limit + 1,
                     "offset": offset,
                 },
